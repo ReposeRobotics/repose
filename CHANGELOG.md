@@ -7,6 +7,18 @@ may be breaking.
 
 ## [Unreleased]
 
+### Added
+
+- Benchmark performance tracking over time (`.github/workflows/benchmarks.yml`,
+  `.github/scripts/bench_history.py`, `bench_stats.py`, `bench_report.py`, and
+  `just bench-report` / `bench-record` / `bench-backfill`): archives every
+  cross-system benchmark run on `master` pushes, `v*` release tags, and weekly
+  schedules into append-only `history.json` + `runs/*.json` on `benchmark-data`
+  (auto-backfilling prior `benchmarks.json` commits while keeping
+  `benchmarks.json` schema-1 compatible for `getrepose.dev/benchmarks`), and
+  publishes a self-contained interactive `report.html` trajectory dashboard,
+  `SUMMARY.md`, and `history.csv`.
+
 ## [0.10.0] - 2026-11-21
 
 ### Breaking

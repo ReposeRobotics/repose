@@ -15,12 +15,13 @@ lint:
     cargo clippy --workspace --lib --no-default-features -- --deny warnings
     cargo clippy --workspace --all-targets --features std,cu29/reflect -- --deny warnings
 
-# Run unit tests (std + no_std) with nextest and verify doctests.
+# Run unit tests (std + no_std) with nextest, doctests, and benchmark script tests.
 test:
     cargo nextest run --workspace --features std
     cargo nextest run --workspace --no-default-features
     cargo test --workspace --doc --features std
     cargo nextest run --workspace --features std,cu29/reflect
+    python3 -m unittest discover -s .github/scripts
 
 # Run the determinism scenarios (FK/IK, collision, every planner, trajectory timing) in separate
 # processes and fail if any process prints a different hash. Each process also runs every scenario twice.
@@ -51,7 +52,7 @@ bare-metal:
     cargo build --workspace --lib --no-default-features --exclude repose-mujoco-sim --exclude repose-policy-rl --exclude repose-incident --target aarch64-unknown-none
     cargo build --workspace --lib --no-default-features --exclude repose-mujoco-sim --exclude repose-policy-rl --exclude repose-incident --target thumbv7em-none-eabihf
 
-# Run the divan benchmarks (kinematics, dynamics, collision, planning, trajectory, controller, policy-rl); CI runs them under CodSpeed.
+# Run the divan benchmarks (kinematics, dynamics, collision, planning, trajectory, controller, policy-rl, safety); CI runs them under CodSpeed.
 bench:
     cargo bench -p repose -p repose-kinematics
 
@@ -60,6 +61,60 @@ bench:
 bench-ik:
     cargo codspeed build -p repose-kinematics
     cargo codspeed run -p repose-kinematics
+
+# Build an interactive HTML trajectory report, Markdown summary, and CSV from the benchmark-data branch (or a local history.json).
+bench-report out="target/bench-report" source="origin/benchmark-data":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{out}}"
+    if [ -f "{{source}}" ]; then
+        python3 .github/scripts/bench_report.py "{{source}}" \
+            --html "{{out}}/report.html" \
+            --markdown "{{out}}/SUMMARY.md" \
+            --csv "{{out}}/history.csv" \
+            --print-markdown
+    else
+        python3 .github/scripts/bench_report.py \
+            --from-branch "{{source}}" \
+            --html "{{out}}/report.html" \
+            --markdown "{{out}}/SUMMARY.md" \
+            --csv "{{out}}/history.csv" \
+            --history-out "{{out}}/history.json" \
+            --print-markdown
+    fi
+    echo "report written to {{out}}/report.html"
+
+# Run `cargo bench -p repose` on this machine, append to a local history, and regenerate the trajectory report.
+bench-record out="target/bench-history" note="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{out}}"
+    python3 .github/scripts/bench_history.py record-local "{{out}}/history.json" \
+        --runs-dir "{{out}}/runs" \
+        --note "{{note}}"
+    python3 .github/scripts/bench_report.py "{{out}}/history.json" \
+        --html "{{out}}/report.html" \
+        --markdown "{{out}}/SUMMARY.md" \
+        --csv "{{out}}/history.csv" \
+        --print-markdown
+    echo "report written to {{out}}/report.html"
+
+# Benchmark multiple git refs on this machine in temporary worktrees for an apples-to-apples trajectory
+# (e.g. `just bench-backfill v0.8.2 v0.8.3 v0.10.0 HEAD`). Writes history and report to target/bench-backfill/.
+bench-backfill +refs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="target/bench-backfill"
+    mkdir -p "$out"
+    python3 .github/scripts/bench_history.py backfill-refs "$out/history.json" \
+        --runs-dir "$out/runs" \
+        {{refs}}
+    python3 .github/scripts/bench_report.py "$out/history.json" \
+        --html "$out/report.html" \
+        --markdown "$out/SUMMARY.md" \
+        --csv "$out/history.csv" \
+        --print-markdown
+    echo "report written to $out/report.html"
 
 # Fuzz the repose-kinematics IK target locally (needs cargo-fuzz + nightly).
 # Extra args go to libFuzzer, e.g. `just fuzz-ik -- -runs=10000`.

@@ -1,13 +1,26 @@
 name: Benchmarks (wall-clock)
 
-# Wall-clock numbers on shared runners are noisy, so this is for
-# cross-machine comparison, not per-PR regression detection (that is the
-# CodSpeed simulation workflow). Runs weekly and on demand; results are
-# published as benchmarks.json on the `benchmark-data` branch, which
-# getrepose.dev/benchmarks graphs. Public repo: GitHub-hosted standard
-# runners are free and unlimited.
+# Wall-clock numbers on shared runners are noisy, so per-PR regression gating
+# stays on CodSpeed simulation. This workflow tracks cross-machine wall-clock
+# performance over time on every push to `master`, every `v*` release tag,
+# weekly, and on demand. Results are published to the `benchmark-data` branch:
+#   - benchmarks.json : latest schema-1 snapshot for getrepose.dev/benchmarks
+#   - runs/<id>.json  : immutable per-run raw multi-system snapshots
+#   - history.json    : append-only chronological time series
+#   - report.html     : self-contained interactive trajectory dashboard
+#   - SUMMARY.md      : Markdown trajectory & change-impact summary
+#   - history.csv     : tidy long-format CSV export
+# Public repo: GitHub-hosted standard runners are free and unlimited.
 on:
+  push:
+    branches: [master]
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      note:
+        description: "Optional note or label for this benchmark run"
+        required: false
+        default: ""
   schedule:
     - cron: "17 6 * * 1"
 
@@ -43,7 +56,12 @@ jobs:
           cpu=""
           case "$RUNNER_OS" in
             macOS) cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || true) ;;
-            Linux) cpu=$(grep -m1 "model name" /proc/cpuinfo 2>/dev/null | cut -d: -f2- || true) ;;
+            Linux)
+              cpu=$(lscpu 2>/dev/null | awk -F: '/Model name/ {gsub(/^[ \t]+/, "", $2); print $2; exit}' || true)
+              if [ -z "$cpu" ]; then
+                cpu=$(grep -m1 "model name" /proc/cpuinfo 2>/dev/null | cut -d: -f2- || true)
+              fi
+              ;;
             Windows) cpu=$(powershell -NoProfile -Command "(Get-CimInstance Win32_Processor | Select-Object -First 1).Name" 2>/dev/null || true) ;;
           esac
           {
@@ -96,13 +114,18 @@ jobs:
           retention-days: 14
 
   publish:
-    name: Publish benchmarks.json
+    name: Publish benchmarks & trajectory
     needs: bench
     runs-on: ubuntu-latest
+    concurrency:
+      group: benchmark-data-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # needed to resolve commit dates, subjects, and release tags
       - name: Download per-system results
         uses: actions/download-artifact@v4
         with:
@@ -110,25 +133,62 @@ jobs:
           merge-multiple: true
       - name: Merge into benchmarks.json
         run: python3 .github/scripts/merge_benchmarks.py benchmarks.json benchmarks-*.json
-      - name: Push to benchmark-data branch
+      - name: Update history, generate reports, and push to benchmark-data
         env:
           GH_TOKEN: ${{ github.token }}
+          BENCH_REPO: ${{ github.repository }}
+          BENCH_SHA: ${{ github.sha }}
+          BENCH_TRIGGER: ${{ github.event_name }}
+          BENCH_NOTE: ${{ github.event.inputs.note }}
         run: |
-          mkdir publish && cd publish
-          git init -b benchmark-data -q
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
-          if git fetch -q --depth 1 origin benchmark-data 2>/dev/null; then
-            git checkout -q -b benchmark-data origin/benchmark-data
+          set -euo pipefail
+          mkdir -p publish
+          git -C publish init -b benchmark-data -q
+          git -C publish config user.name "github-actions[bot]"
+          git -C publish config user.email "github-actions[bot]@users.noreply.github.com"
+          git -C publish remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${BENCH_REPO}.git"
+
+          has_branch=0
+          if git -C publish fetch -q origin benchmark-data 2>/dev/null; then
+            git -C publish checkout -q -b benchmark-data origin/benchmark-data
+            has_branch=1
           fi
-          cp ../benchmarks.json benchmarks.json
-          git add benchmarks.json
-          if git diff --cached --quiet; then
-            echo "benchmarks.json unchanged"
+
+          if [ "$has_branch" -eq 1 ]; then
+            python3 .github/scripts/bench_history.py backfill-branch \
+              publish/history.json \
+              --branch benchmark-data \
+              --branch-repo publish \
+              --repo-dir . \
+              --runs-dir publish/runs \
+              --repository "$BENCH_REPO"
+          fi
+
+          python3 .github/scripts/bench_history.py append \
+            publish/history.json \
+            benchmarks.json \
+            --runs-dir publish/runs \
+            --repo-dir . \
+            --trigger "$BENCH_TRIGGER" \
+            --note "$BENCH_NOTE" \
+            --repository "$BENCH_REPO"
+
+          python3 .github/scripts/bench_report.py \
+            publish/history.json \
+            --html publish/report.html \
+            --markdown publish/SUMMARY.md \
+            --csv publish/history.csv \
+            --repository "$BENCH_REPO"
+
+          cp benchmarks.json publish/benchmarks.json
+          cat publish/SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+
+          git -C publish add benchmarks.json history.json runs report.html SUMMARY.md history.csv
+          if git -C publish diff --cached --quiet; then
+            echo "benchmark-data unchanged"
           else
-            git commit -qm "benchmarks: ${{ github.sha }}"
-            git push -q origin benchmark-data
+            git -C publish commit -qm "benchmarks: ${BENCH_SHA}"
+            git -C publish push -q origin benchmark-data
           fi
       - name: Upload merged benchmarks.json
         uses: actions/upload-artifact@v4
@@ -136,3 +196,13 @@ jobs:
           name: benchmarks-json
           path: benchmarks.json
           retention-days: 14
+      - name: Upload trajectory report bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-report
+          path: |
+            publish/history.json
+            publish/report.html
+            publish/SUMMARY.md
+            publish/history.csv
+          retention-days: 30

@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Repose — Performance Trajectory</title>
+<style>
+  :root {
+    --bg: #09090a;
+    --surface: #111114;
+    --surface-2: #17171b;
+    --border: #25252c;
+    --border-strong: #34343e;
+    --text: #f3f3f5;
+    --muted: #9898a3;
+    --dim: #6c6c77;
+    --accent: #c7ff3d;
+    --accent-dim: rgba(199, 255, 61, 0.14);
+    --danger: #ff6b6b;
+    --danger-dim: rgba(255, 107, 107, 0.14);
+    --warn: #fbbf24;
+    --warn-dim: rgba(251, 191, 36, 0.14);
+    --info: #60a5fa;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 24px 64px; }
+
+  /* Header */
+  .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 22px; border-bottom: 1px solid var(--border); margin-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-mark { width: 42px; height: 42px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); display: grid; place-items: center; flex-shrink: 0; }
+  .brand h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+  .brand-sub { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-family: var(--mono); border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); }
+  .pill.accent { border-color: rgba(199,255,61,0.35); background: var(--accent-dim); color: var(--accent); }
+  .pill.warn { border-color: rgba(251,191,36,0.35); background: var(--warn-dim); color: var(--warn); }
+  .pill.danger { border-color: rgba(255,107,107,0.35); background: var(--danger-dim); color: var(--danger); }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  select, input[type="search"], button {
+    font-family: var(--sans); font-size: 13px; color: var(--text);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 11px; outline: none;
+  }
+  select:focus, input[type="search"]:focus { border-color: var(--accent); }
+  button { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: border-color 0.15s, background 0.15s; }
+  button:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  button.primary { background: var(--accent); color: #09090a; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { filter: brightness(0.95); }
+  button.active { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+
+  .banner { display: none; padding: 11px 14px; border-radius: 10px; border: 1px solid rgba(251,191,36,0.35); background: var(--warn-dim); color: #fde68a; font-size: 13px; margin-bottom: 18px; line-height: 1.45; }
+  .banner.show { display: block; }
+
+  /* KPI Grid */
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+  @media (max-width: 960px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .kpis { grid-template-columns: 1fr; } }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-family: var(--mono); }
+  .kpi-value { font-size: 28px; font-weight: 700; font-family: var(--mono); letter-spacing: -0.03em; margin: 8px 0 4px; }
+  .kpi-value.accent { color: var(--accent); }
+  .kpi-value.danger { color: var(--danger); }
+  .kpi-sub { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+  /* Panels */
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; }
+  .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .panel-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .panel-desc { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .tabs { display: inline-flex; background: var(--bg); padding: 3px; border-radius: 9px; border: 1px solid var(--border); gap: 3px; }
+  .tabs button { border: none; background: transparent; padding: 5px 11px; font-size: 12px; border-radius: 6px; color: var(--muted); }
+  .tabs button.active { background: var(--surface-2); color: var(--accent); }
+
+  /* Chart */
+  .chart-wrap { position: relative; width: 100%; }
+  .chart-svg { width: 100%; height: 340px; display: block; overflow: visible; }
+  .chart-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .legend-item { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; padding: 2px 6px; border-radius: 6px; }
+  .legend-item.off { opacity: 0.35; }
+  .legend-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .tooltip {
+    position: absolute; pointer-events: none; z-index: 20; display: none;
+    background: rgba(15, 15, 18, 0.96); border: 1px solid var(--border-strong);
+    border-radius: 10px; padding: 10px 12px; font-size: 12px; min-width: 230px; max-width: 340px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); backdrop-filter: blur(8px);
+  }
+  .tooltip.show { display: block; }
+  .tt-head { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-bottom: 3px; }
+  .tt-sub { font-size: 12px; color: var(--text); margin-bottom: 6px; line-height: 1.35; }
+  .tt-meta { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-bottom: 7px; }
+  .tt-row { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 11.5px; padding: 2px 0; }
+
+  /* Filters & Tables */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .group-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .group-pills button { padding: 4px 10px; font-size: 12px; border-radius: 999px; font-family: var(--mono); }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 9px 10px; border-bottom: 1px solid var(--border); user-select: none; white-space: nowrap; }
+  th.sortable { cursor: pointer; }
+  th.sortable:hover { color: var(--text); }
+  th.num, td.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+  td { padding: 9px 10px; border-bottom: 1px solid rgba(37, 37, 44, 0.55); vertical-align: middle; }
+  tbody tr.clickable { cursor: pointer; }
+  tbody tr.clickable:hover { background: var(--surface-2); }
+  tbody tr.selected { background: rgba(199, 255, 61, 0.07); }
+  .grp-tag { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); }
+  .bench-name { font-family: var(--mono); font-size: 12.5px; color: var(--text); }
+  .faster { color: var(--accent); font-weight: 600; }
+  .slower { color: var(--danger); font-weight: 600; }
+  .neutral { color: var(--muted); }
+  .new-badge { color: var(--info); font-family: var(--mono); font-size: 11px; }
+  .spark { width: 88px; height: 22px; display: block; margin-left: auto; }
+  .commit-subj { color: var(--muted); font-size: 12px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--dim); font-family: var(--mono); }
+
+  @media print {
+    :root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f6f7f9; --border: #d8dce3; --border-strong: #b6becb; --text: #111318; --muted: #4b5563; --dim: #6b7280; --accent: #2e7d00; --accent-dim: #e8f5e0; --danger: #b91c1c; }
+    .controls, .tabs, .toolbar, .no-print { display: none !important; }
+    .panel, .kpi { break-inside: avoid; box-shadow: none; }
+    .wrap { max-width: 100%; padding: 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="28" height="22" viewBox="0 0 28 22" fill="none">
+          <path d="M2 4 C6 18, 9 18, 13 11 C16 6, 19 11, 22 11" stroke="#F3F3F5" stroke-width="2.4" stroke-linecap="round"/>
+          <rect x="21.5" y="8.5" width="5" height="5" rx="0.8" fill="#C7FF3D"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Repose Performance Trajectory <span id="spanPill" class="pill accent"></span></h1>
+        <p class="brand-sub" id="subtitle">Historical wall-clock latency &amp; speedup across commits and releases</p>
+      </div>
+    </div>
+    <div class="controls">
+      <select id="systemSelect" title="Target runner / machine"></select>
+      <span id="cpuPill" class="pill"></span>
+      <button id="copyMdBtn" title="Copy investor & engineering Markdown summary">Copy Markdown</button>
+      <button id="csvBtn" title="Download full time-series CSV">CSV</button>
+      <button id="printBtn" class="primary" title="Print or Save as PDF">Print / PDF</button>
+    </div>
+  </header>
+
+  <div id="cpuBanner" class="banner"></div>
+
+  <section class="kpis" id="kpiGrid"></section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title" id="chartTitle">Performance Trajectory</h2>
+        <p class="panel-desc" id="chartDesc">Higher speedup (&times;) means faster execution relative to the earliest recorded run.</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        <div class="tabs" id="chartTabs">
+          <button data-mode="composite" class="active">Composite Speedup</button>
+          <button data-mode="categories">By Subsystem</button>
+          <button data-mode="single">Single Benchmark</button>
+        </div>
+        <select id="benchSelect" style="display:none;max-width:280px;"></select>
+        <button id="scaleToggle" style="display:none;" title="Toggle linear / log Y-axis">Scale: Linear</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <svg id="chartSvg" class="chart-svg" role="img" aria-label="Benchmark performance trajectory chart"></svg>
+      <div id="tooltip" class="tooltip"></div>
+    </div>
+    <div id="chartLegend" class="chart-legend"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title">Change Impact Comparison</h2>
+        <p class="panel-desc">Click any benchmark row to plot its individual latency trajectory above.</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;" class="no-print">
+        <span style="font-size:12px;color:var(--muted);">From</span>
+        <select id="fromSelect"></select>
+        <span style="font-size:12px;color:var(--muted);">To</span>
+        <select id="toSelect"></select>
+        <button id="presetBaselineBtn">Baseline &rarr; Latest</button>
+        <button id="presetPrevBtn">Prev &rarr; Latest</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="group-pills" id="groupPills"></div>
+      <input type="search" id="searchInput" placeholder="Filter benchmarks..." />
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable" data-sort="group">Group</th>
+            <th class="sortable" data-sort="name">Benchmark</th>
+            <th class="num">Trend</th>
+            <th class="num sortable" data-sort="from">Baseline</th>
+            <th class="num sortable" data-sort="to">Current</th>
+            <th class="num sortable" data-sort="speedup">Speedup</th>
+            <th class="num sortable" data-sort="delta">Delta</th>
+          </tr>
+        </thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title">Recorded Runs &amp; Commit Timeline</h2>
+        <p class="panel-desc">Step-by-step trajectory showing what each commit or release induced.</p>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Release / Commit</th>
+            <th>Date</th>
+            <th>Change</th>
+            <th>Trigger</th>
+            <th>CPU</th>
+            <th class="num">Ops</th>
+            <th class="num">Step Geomean</th>
+            <th>Top Movers</th>
+          </tr>
+        </thead>
+        <tbody id="timelineBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span id="footerMeta"></span>
+    <span><a href="https://getrepose.dev/benchmarks" target="_blank" rel="noopener">getrepose.dev/benchmarks</a> &middot; <a href="https://app.codspeed.io/ReposeRobotics/repose" target="_blank" rel="noopener">CodSpeed CI</a></span>
+  </footer>
+</div>
+
+<script id="bench-history-data" type="application/json">{"schema":1,"generated_at":"2026-12-07T10:57:46Z","repository":"ReposeRobotics/repose","systems":["linux-arm64","linux-x64","macos-arm64","macos-x64","windows-arm64","windows-x64"],"benchmarks":[{"id":"collision::check_configuration_scene","group":"collision","name":"check_configuration_scene"},{"id":"collision::check_configuration_self","group":"collision","name":"check_configuration_self"},{"id":"collision::is_configuration_collision_free_scene","group":"collision","name":"is_configuration_collision_free_scene"},{"id":"collision::is_segment_collision_free_scene","group":"collision","name":"is_segment_collision_free_scene"},{"id":"controller::controller_effort_hold_brake","group":"controller","name":"controller_effort_hold_brake"},{"id":"controller::controller_effort_model_based","group":"controller","name":"controller_effort_model_based"},{"id":"controller::controller_effort_pd","group":"controller","name":"controller_effort_pd"},{"id":"controller::controller_position_rate_limited","group":"controller","name":"controller_position_rate_limited"},{"id":"kinematics::body_jacobian","group":"kinematics","name":"body_jacobian"},{"id":"kinematics::coriolis_matrix","group":"kinematics","name":"coriolis_matrix"},{"id":"kinematics::differential_ik","group":"kinematics","name":"differential_ik"},{"id":"kinematics::forward_dynamics","group":"kinematics","name":"forward_dynamics"},{"id":"kinematics::forward_frames","group":"kinematics","name":"forward_frames"},{"id":"kinematics::forward_kinematics","group":"kinematics","name":"forward_kinematics"},{"id":"kinematics::geometric_jacobian","group":"kinematics","name":"geometric_jacobian"},{"id":"kinematics::gravity_compensation","group":"kinematics","name":"gravity_compensation"},{"id":"kinematics::inertial_regressor","group":"kinematics","name":"inertial_regressor"},{"id":"kinematics::inverse_dynamics","group":"kinematics","name":"inverse_dynamics"},{"id":"kinematics::inverse_kinematics_dls","group":"kinematics","name":"inverse_kinematics_dls"},{"id":"kinematics::mass_matrix","group":"kinematics","name":"mass_matrix"},{"id":"monitor::monitor_overhead_raw_check","group":"monitor","name":"monitor_overhead_raw_check"},{"id":"monitor::monitor_overhead_with_monitor","group":"monitor","name":"monitor_overhead_with_monitor"},{"id":"planning::plan / AStar","group":"planning","name":"plan / AStar"},{"id":"planning::plan / Direct","group":"planning","name":"plan / Direct"},{"id":"planning::plan / PathOptimizer","group":"planning","name":"plan / PathOptimizer"},{"id":"planning::plan / Prm","group":"planning","name":"plan / Prm"},{"id":"planning::plan / RrtConnect","group":"planning","name":"plan / RrtConnect"},{"id":"planning::plan / RrtStar","group":"planning","name":"plan / RrtStar"},{"id":"planning::plan / Stomp","group":"planning","name":"plan / Stomp"},{"id":"planning::plan_cartesian","group":"planning","name":"plan_cartesian"},{"id":"planning::plan_constrained_rrt_connect","group":"planning","name":"plan_constrained_rrt_connect"},{"id":"planning::plan_pose_goal","group":"planning","name":"plan_pose_goal"},{"id":"policy_rl::action_chunk_replace","group":"policy_rl","name":"action_chunk_replace"},{"id":"policy_rl::action_chunk_temporal_ensemble","group":"policy_rl","name":"action_chunk_temporal_ensemble"},{"id":"policy_rl::cartesian_action_vla","group":"policy_rl","name":"cartesian_action_vla"},{"id":"policy_rl::chunk_policy_infer_4_3_2","group":"policy_rl","name":"chunk_policy_infer_4_3_2"},{"id":"policy_rl::joint_action_delta","group":"policy_rl","name":"joint_action_delta"},{"id":"policy_rl::joint_reach_observation","group":"policy_rl","name":"joint_reach_observation"},{"id":"policy_rl::policy_infer_linear_24_6","group":"policy_rl","name":"policy_infer_linear_24_6"},{"id":"safety::safety_shield_braking_lookahead","group":"safety","name":"safety_shield_braking_lookahead"},{"id":"safety::safety_shield_clear","group":"safety","name":"safety_shield_clear"},{"id":"trajectory::blend_and_time_cartesian_path","group":"trajectory","name":"blend_and_time_cartesian_path"},{"id":"trajectory::follow_trajectory_1khz","group":"trajectory","name":"follow_trajectory_1khz"},{"id":"trajectory::parameterize_profile / Cubic","group":"trajectory","name":"parameterize_profile / Cubic"},{"id":"trajectory::parameterize_profile / MinimumJerk","group":"trajectory","name":"parameterize_profile / MinimumJerk"},{"id":"trajectory::parameterize_profile / SCurve","group":"trajectory","name":"parameterize_profile / SCurve"},{"id":"trajectory::parameterize_profile / Trapezoidal","group":"trajectory","name":"parameterize_profile / Trapezoidal"},{"id":"trajectory::sample_quintic_1khz","group":"trajectory","name":"sample_quintic_1khz"},{"id":"trajectory::setpoint_mux_blend_1khz","group":"trajectory","name":"setpoint_mux_blend_1khz"},{"id":"trajectory::setpoint_mux_passthrough","group":"trajectory","name":"setpoint_mux_passthrough"}],"runs":[{"id":"2026-11-05T21-51-20Z_fe96818f","file":"runs/2026-11-05T21-51-20Z_fe96818f.json","version":"0.8.2","commit":"fe96818f3e37dab1434d21798f71d31429e7fc07","short_commit":"fe96818f","commit_date":"2026-11-05T22:44:58+01:00","commit_subject":"ci: set git identity inside benchmark publish repo","tag":null,"generated_at":"2026-11-05T21:51:20Z","trigger":"backfill","note":"","systems":{"linux-arm64":{"runner":"ubuntu-24.04-arm","arch":"aarch64","cpu":"","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1407.0,"collision::check_configuration_self":653.7,"collision::is_configuration_collision_free_scene":1383.0,"collision::is_segment_collision_free_scene":100100.0,"kinematics::body_jacobian":495.7,"kinematics::differential_ik":839.7,"kinematics::forward_frames":395.7,"kinematics::forward_kinematics":390.2,"kinematics::geometric_jacobian":432.2,"kinematics::inverse_kinematics_dls":14270.0,"planning::plan / AStar":12310000.0,"planning::plan / Direct":10290.0,"planning::plan / PathOptimizer":24890000.0,"planning::plan / Prm":69050000.0,"planning::plan / RrtConnect":239200.0,"planning::plan / RrtStar":4465000.0,"planning::plan / Stomp":22040000.0,"trajectory::parameterize_profile / Cubic":101900.0,"trajectory::parameterize_profile / MinimumJerk":166400.0,"trajectory::parameterize_profile / SCurve":448400.0,"trajectory::parameterize_profile / Trapezoidal":118300.0,"trajectory::sample_quintic_1khz":1062000.0}},"linux-x64":{"runner":"ubuntu-latest","arch":"x86_64","cpu":"AMD EPYC 9V45 96-Core Processor","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":840.7,"collision::check_configuration_self":407.8,"collision::is_configuration_collision_free_scene":1196.0,"collision::is_segment_collision_free_scene":57300.0,"kinematics::body_jacobian":329.7,"kinematics::differential_ik":850.7,"kinematics::forward_frames":267.7,"kinematics::forward_kinematics":252.6,"kinematics::geometric_jacobian":270.1,"kinematics::inverse_kinematics_dls":9544.0,"planning::plan / AStar":8179000.0,"planning::plan / Direct":8938.0,"planning::plan / PathOptimizer":16000000.0,"planning::plan / Prm":46100000.0,"planning::plan / RrtConnect":159100.0,"planning::plan / RrtStar":3468000.0,"planning::plan / Stomp":13170000.0,"trajectory::parameterize_profile / Cubic":79040.0,"trajectory::parameterize_profile / MinimumJerk":120200.0,"trajectory::parameterize_profile / SCurve":310400.0,"trajectory::parameterize_profile / Trapezoidal":87040.0,"trajectory::sample_quintic_1khz":834100.0}},"macos-arm64":{"runner":"macos-latest","arch":"arm64","cpu":"Apple M1 (Virtual)","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":3041.0,"collision::check_configuration_self":655.7,"collision::is_configuration_collision_free_scene":994.2,"collision::is_segment_collision_free_scene":74370.0,"kinematics::body_jacobian":1124.0,"kinematics::differential_ik":1791.0,"kinematics::forward_frames":983.7,"kinematics::forward_kinematics":936.9,"kinematics::geometric_jacobian":1012.0,"kinematics::inverse_kinematics_dls":30930.0,"planning::plan / AStar":18490000.0,"planning::plan / Direct":6916.0,"planning::plan / PathOptimizer":27420000.0,"planning::plan / Prm":71980000.0,"planning::plan / RrtConnect":177400.0,"planning::plan / RrtStar":3149000.0,"planning::plan / Stomp":30020000.0,"trajectory::parameterize_profile / Cubic":200400.0,"trajectory::parameterize_profile / MinimumJerk":123900.0,"trajectory::parameterize_profile / SCurve":325600.0,"trajectory::parameterize_profile / Trapezoidal":230400.0,"trajectory::sample_quintic_1khz":1363000.0}},"macos-x64":{"runner":"macos-15-intel","arch":"x86_64","cpu":"Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1662.0,"collision::check_configuration_self":824.7,"collision::is_configuration_collision_free_scene":1626.0,"collision::is_segment_collision_free_scene":118200.0,"kinematics::body_jacobian":629.7,"kinematics::differential_ik":1448.0,"kinematics::forward_frames":755.7,"kinematics::forward_kinematics":495.5,"kinematics::geometric_jacobian":532.4,"kinematics::inverse_kinematics_dls":16640.0,"planning::plan / AStar":15040000.0,"planning::plan / Direct":11620.0,"planning::plan / PathOptimizer":29710000.0,"planning::plan / Prm":83970000.0,"planning::plan / RrtConnect":298000.0,"planning::plan / RrtStar":5519000.0,"planning::plan / Stomp":24030000.0,"trajectory::parameterize_profile / Cubic":222100.0,"trajectory::parameterize_profile / MinimumJerk":271200.0,"trajectory::parameterize_profile / SCurve":560500.0,"trajectory::parameterize_profile / Trapezoidal":212400.0,"trajectory::sample_quintic_1khz":1261000.0}},"windows-arm64":{"runner":"windows-11-arm","arch":"x86_64","cpu":"Cobalt 100","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1399.0,"collision::check_configuration_self":643.4,"collision::is_configuration_collision_free_scene":1374.0,"collision::is_segment_collision_free_scene":101200.0,"kinematics::body_jacobian":499.7,"kinematics::differential_ik":812.2,"kinematics::forward_frames":399.7,"kinematics::forward_kinematics":396.5,"kinematics::geometric_jacobian":434.0,"kinematics::inverse_kinematics_dls":14290.0,"planning::plan / AStar":12500000.0,"planning::plan / Direct":10390.0,"planning::plan / PathOptimizer":25180000.0,"planning::plan / Prm":68780000.0,"planning::plan / RrtConnect":241800.0,"planning::plan / RrtStar":4501000.0,"planning::plan / Stomp":22370000.0,"trajectory::parameterize_profile / Cubic":100600.0,"trajectory::parameterize_profile / MinimumJerk":165800.0,"trajectory::parameterize_profile / SCurve":451500.0,"trajectory::parameterize_profile / Trapezoidal":115700.0,"trajectory::sample_quintic_1khz":1060000.0}},"windows-x64":{"runner":"windows-latest","arch":"x86_64","cpu":"AMD EPYC 9V74 80-Core Processor","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1174.0,"collision::check_configuration_self":555.9,"collision::is_configuration_collision_free_scene":1193.0,"collision::is_segment_collision_free_scene":87090.0,"kinematics::body_jacobian":399.7,"kinematics::differential_ik":668.4,"kinematics::forward_frames":324.7,"kinematics::forward_kinematics":315.3,"kinematics::geometric_jacobian":384.1,"kinematics::inverse_kinematics_dls":11690.0,"planning::plan / AStar":11060000.0,"planning::plan / Direct":8899.0,"planning::plan / PathOptimizer":21610000.0,"planning::plan / Prm":61430000.0,"planning::plan / RrtConnect":207600.0,"planning::plan / RrtStar":4393000.0,"planning::plan / Stomp":17410000.0,"trajectory::parameterize_profile / Cubic":99990.0,"trajectory::parameterize_profile / MinimumJerk":158200.0,"trajectory::parameterize_profile / SCurve":366300.0,"trajectory::parameterize_profile / Trapezoidal":106300.0,"trajectory::sample_quintic_1khz":888400.0}}}},{"id":"2026-11-09T16-24-15Z_db6e3bb3","file":"runs/2026-11-09T16-24-15Z_db6e3bb3.json","version":"0.8.3","commit":"db6e3bb38b6daccc3c5e276f2ca59d76d50f765c","short_commit":"db6e3bb3","commit_date":"2026-11-09T08:02:45+01:00","commit_subject":"docs: rework README into a branded landing page (#35)","tag":null,"generated_at":"2026-11-09T16:24:15Z","trigger":"backfill","note":"","systems":{"linux-arm64":{"runner":"ubuntu-24.04-arm","arch":"aarch64","cpu":"","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1407.0,"collision::check_configuration_self":641.7,"collision::is_configuration_collision_free_scene":1383.0,"collision::is_segment_collision_free_scene":100100.0,"kinematics::body_jacobian":503.7,"kinematics::differential_ik":831.7,"kinematics::forward_frames":395.7,"kinematics::forward_kinematics":390.1,"kinematics::geometric_jacobian":430.7,"kinematics::inverse_kinematics_dls":14350.0,"monitor::monitor_overhead_raw_check":671.7,"monitor::monitor_overhead_with_monitor":643.7,"planning::plan / AStar":12380000.0,"planning::plan / Direct":10300.0,"planning::plan / PathOptimizer":24880000.0,"planning::plan / Prm":67990000.0,"planning::plan / RrtConnect":239200.0,"planning::plan / RrtStar":4437000.0,"planning::plan / Stomp":22090000.0,"trajectory::parameterize_profile / Cubic":101200.0,"trajectory::parameterize_profile / MinimumJerk":166600.0,"trajectory::parameterize_profile / SCurve":447300.0,"trajectory::parameterize_profile / Trapezoidal":117100.0,"trajectory::sample_quintic_1khz":1060000.0}},"linux-x64":{"runner":"ubuntu-latest","arch":"x86_64","cpu":"AMD EPYC 7763 64-Core Processor","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1482.0,"collision::check_configuration_self":1049.0,"collision::is_configuration_collision_free_scene":2324.0,"collision::is_segment_collision_free_scene":105400.0,"kinematics::body_jacobian":510.6,"kinematics::differential_ik":1673.0,"kinematics::forward_frames":660.9,"kinematics::forward_kinematics":416.7,"kinematics::geometric_jacobian":441.8,"kinematics::inverse_kinematics_dls":15340.0,"monitor::monitor_overhead_raw_check":760.6,"monitor::monitor_overhead_with_monitor":883.4,"planning::plan / AStar":13620000.0,"planning::plan / Direct":11220.0,"planning::plan / PathOptimizer":27620000.0,"planning::plan / Prm":77350000.0,"planning::plan / RrtConnect":263100.0,"planning::plan / RrtStar":5678000.0,"planning::plan / Stomp":22880000.0,"trajectory::parameterize_profile / Cubic":128300.0,"trajectory::parameterize_profile / MinimumJerk":206800.0,"trajectory::parameterize_profile / SCurve":500900.0,"trajectory::parameterize_profile / Trapezoidal":144800.0,"trajectory::sample_quintic_1khz":1469000.0}},"macos-arm64":{"runner":"macos-latest","arch":"arm64","cpu":"Apple M1 (Virtual)","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":833.6,"collision::check_configuration_self":426.7,"collision::is_configuration_collision_free_scene":3030.0,"collision::is_segment_collision_free_scene":61370.0,"kinematics::body_jacobian":312.1,"kinematics::differential_ik":624.6,"kinematics::forward_frames":291.3,"kinematics::forward_kinematics":280.9,"kinematics::geometric_jacobian":296.5,"kinematics::inverse_kinematics_dls":10740.0,"monitor::monitor_overhead_raw_check":422.8,"monitor::monitor_overhead_with_monitor":528.2,"planning::plan / AStar":15720000.0,"planning::plan / Direct":6874.0,"planning::plan / PathOptimizer":19880000.0,"planning::plan / Prm":55970000.0,"planning::plan / RrtConnect":168600.0,"planning::plan / RrtStar":2916000.0,"planning::plan / Stomp":17830000.0,"trajectory::parameterize_profile / Cubic":82100.0,"trajectory::parameterize_profile / MinimumJerk":104100.0,"trajectory::parameterize_profile / SCurve":312800.0,"trajectory::parameterize_profile / Trapezoidal":89450.0,"trajectory::sample_quintic_1khz":980400.0}},"macos-x64":{"runner":"macos-15-intel","arch":"x86_64","cpu":"Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1920.0,"collision::check_configuration_self":949.8,"collision::is_configuration_collision_free_scene":1876.0,"collision::is_segment_collision_free_scene":133900.0,"kinematics::body_jacobian":765.1,"kinematics::differential_ik":1295.0,"kinematics::forward_frames":625.6,"kinematics::forward_kinematics":629.4,"kinematics::geometric_jacobian":676.9,"kinematics::inverse_kinematics_dls":21040.0,"monitor::monitor_overhead_raw_check":967.6,"monitor::monitor_overhead_with_monitor":921.0,"planning::plan / AStar":20710000.0,"planning::plan / Direct":20500.0,"planning::plan / PathOptimizer":47320000.0,"planning::plan / Prm":126200000.0,"planning::plan / RrtConnect":357200.0,"planning::plan / RrtStar":7191000.0,"planning::plan / Stomp":48290000.0,"trajectory::parameterize_profile / Cubic":372200.0,"trajectory::parameterize_profile / MinimumJerk":463800.0,"trajectory::parameterize_profile / SCurve":767600.0,"trajectory::parameterize_profile / Trapezoidal":275500.0,"trajectory::sample_quintic_1khz":1643000.0}},"windows-arm64":{"runner":"windows-11-arm","arch":"x86_64","cpu":"Cobalt 100","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1387.0,"collision::check_configuration_self":643.4,"collision::is_configuration_collision_free_scene":1362.0,"collision::is_segment_collision_free_scene":101100.0,"kinematics::body_jacobian":499.7,"kinematics::differential_ik":830.9,"kinematics::forward_frames":399.7,"kinematics::forward_kinematics":396.5,"kinematics::geometric_jacobian":434.0,"kinematics::inverse_kinematics_dls":14290.0,"monitor::monitor_overhead_raw_check":699.7,"monitor::monitor_overhead_with_monitor":643.4,"planning::plan / AStar":12430000.0,"planning::plan / Direct":10390.0,"planning::plan / PathOptimizer":25150000.0,"planning::plan / Prm":68820000.0,"planning::plan / RrtConnect":241800.0,"planning::plan / RrtStar":4504000.0,"planning::plan / Stomp":22410000.0,"trajectory::parameterize_profile / Cubic":101000.0,"trajectory::parameterize_profile / MinimumJerk":163400.0,"trajectory::parameterize_profile / SCurve":451900.0,"trajectory::parameterize_profile / Trapezoidal":115900.0,"trajectory::sample_quintic_1khz":1057000.0}},"windows-x64":{"runner":"windows-latest","arch":"x86_64","cpu":"AMD EPYC 7763 64-Core Processor","rustc":"rustc 1.99.1 (58cf8f9c3 2026-10-13)","medians_ns":{"collision::check_configuration_scene":1493.0,"collision::check_configuration_self":693.4,"collision::is_configuration_collision_free_scene":1524.0,"collision::is_segment_collision_free_scene":110100.0,"kinematics::body_jacobian":499.6,"kinematics::differential_ik":893.4,"kinematics::forward_frames":415.3,"kinematics::forward_kinematics":402.8,"kinematics::geometric_jacobian":427.8,"kinematics::inverse_kinematics_dls":14790.0,"monitor::monitor_overhead_raw_check":699.6,"monitor::monitor_overhead_with_monitor":699.6,"planning::plan / AStar":13850000.0,"planning::plan / Direct":11390.0,"planning::plan / PathOptimizer":27960000.0,"planning::plan / Prm":79930000.0,"planning::plan / RrtConnect":267300.0,"planning::plan / RrtStar":5801000.0,"planning::plan / Stomp":22950000.0,"trajectory::parameterize_profile / Cubic":120300.0,"trajectory::parameterize_profile / MinimumJerk":190000.0,"trajectory::parameterize_profile / SCurve":449100.0,"trajectory::parameterize_profile / Trapezoidal":129700.0,"trajectory::sample_quintic_1khz":1046000.0}}}},{"id":"2026-11-30T19-16-58Z_6906db24","file":"runs/2026-11-30T19-16-58Z_6906db24.json","version":"0.10.0","commit":"6906db24cf7f78ad6b9148e909d3cf310130ac8c","short_commit":"6906db24","commit_date":"2026-11-22T09:34:31+08:00","commit_subject":"docs: sync crate inventory, roadmap, and skills for v0.10.0 (#72)","tag":null,"generated_at":"2026-11-30T19:16:58Z","trigger":"backfill","note":"","systems":{"linux-arm64":{"runner":"ubuntu-24.04-arm","arch":"aarch64","cpu":"","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1415.0,"collision::check_configuration_self":645.7,"collision::is_configuration_collision_free_scene":1399.0,"collision::is_segment_collision_free_scene":101800.0,"controller::controller_effort_hold_brake":725.7,"controller::controller_effort_model_based":765.7,"controller::controller_effort_pd":93.2,"controller::controller_position_rate_limited":126.7,"kinematics::body_jacobian":511.7,"kinematics::differential_ik":839.7,"kinematics::forward_frames":402.7,"kinematics::forward_kinematics":398.7,"kinematics::geometric_jacobian":445.7,"kinematics::gravity_compensation":685.7,"kinematics::inverse_dynamics":675.9,"kinematics::inverse_kinematics_dls":14510.0,"monitor::monitor_overhead_raw_check":671.7,"monitor::monitor_overhead_with_monitor":647.7,"planning::plan / AStar":9802000.0,"planning::plan / Direct":10560.0,"planning::plan / PathOptimizer":20780000.0,"planning::plan / Prm":45300000.0,"planning::plan / RrtConnect":241300.0,"planning::plan / RrtStar":3173000.0,"planning::plan / Stomp":15740000.0,"planning::plan_cartesian":201400.0,"planning::plan_constrained_rrt_connect":203100.0,"planning::plan_pose_goal":15670.0,"policy_rl::action_chunk_replace":45.32,"policy_rl::action_chunk_temporal_ensemble":326.2,"policy_rl::cartesian_action_vla":1239.0,"policy_rl::chunk_policy_infer_4_3_2":1828.0,"policy_rl::joint_action_delta":255.2,"policy_rl::joint_reach_observation":39.57,"policy_rl::policy_infer_linear_24_6":1815.0,"safety::safety_shield_braking_lookahead":3463.0,"safety::safety_shield_clear":1949.0,"trajectory::blend_and_time_cartesian_path":533200.0,"trajectory::follow_trajectory_1khz":373200.0,"trajectory::parameterize_profile / Cubic":17960.0,"trajectory::parameterize_profile / MinimumJerk":24680.0,"trajectory::parameterize_profile / SCurve":29780.0,"trajectory::parameterize_profile / Trapezoidal":19020.0,"trajectory::sample_quintic_1khz":364400.0,"trajectory::setpoint_mux_blend_1khz":26610.0,"trajectory::setpoint_mux_passthrough":56.96}},"linux-x64":{"runner":"ubuntu-latest","arch":"x86_64","cpu":"AMD EPYC 9V74 80-Core Processor","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1180.0,"collision::check_configuration_self":604.3,"collision::is_configuration_collision_free_scene":1266.0,"collision::is_segment_collision_free_scene":86850.0,"controller::controller_effort_hold_brake":650.7,"controller::controller_effort_model_based":673.2,"controller::controller_effort_pd":111.7,"controller::controller_position_rate_limited":128.0,"kinematics::body_jacobian":400.7,"kinematics::differential_ik":1101.0,"kinematics::forward_frames":342.7,"kinematics::forward_kinematics":327.7,"kinematics::geometric_jacobian":371.6,"kinematics::gravity_compensation":911.7,"kinematics::inverse_dynamics":560.4,"kinematics::inverse_kinematics_dls":12380.0,"monitor::monitor_overhead_raw_check":580.7,"monitor::monitor_overhead_with_monitor":567.9,"planning::plan / AStar":9011000.0,"planning::plan / Direct":9353.0,"planning::plan / PathOptimizer":18600000.0,"planning::plan / Prm":43130000.0,"planning::plan / RrtConnect":217700.0,"planning::plan / RrtStar":3231000.0,"planning::plan / Stomp":12210000.0,"planning::plan_cartesian":185600.0,"planning::plan_constrained_rrt_connect":180200.0,"planning::plan_pose_goal":13880.0,"policy_rl::action_chunk_replace":33.99,"policy_rl::action_chunk_temporal_ensemble":338.9,"policy_rl::cartesian_action_vla":1837.0,"policy_rl::chunk_policy_infer_4_3_2":1642.0,"policy_rl::joint_action_delta":371.6,"policy_rl::joint_reach_observation":97.52,"policy_rl::policy_infer_linear_24_6":1592.0,"safety::safety_shield_braking_lookahead":2949.0,"safety::safety_shield_clear":1657.0,"trajectory::blend_and_time_cartesian_path":535500.0,"trajectory::follow_trajectory_1khz":531500.0,"trajectory::parameterize_profile / Cubic":19500.0,"trajectory::parameterize_profile / MinimumJerk":24300.0,"trajectory::parameterize_profile / SCurve":26800.0,"trajectory::parameterize_profile / Trapezoidal":19310.0,"trajectory::sample_quintic_1khz":546300.0,"trajectory::setpoint_mux_blend_1khz":26540.0,"trajectory::setpoint_mux_passthrough":84.54}},"macos-arm64":{"runner":"macos-latest","arch":"arm64","cpu":"Apple M1 (Virtual)","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1041.0,"collision::check_configuration_self":1540.0,"collision::is_configuration_collision_free_scene":3166.0,"collision::is_segment_collision_free_scene":74910.0,"controller::controller_effort_hold_brake":624.5,"controller::controller_effort_model_based":549.0,"controller::controller_effort_pd":83.16,"controller::controller_position_rate_limited":102.3,"kinematics::body_jacobian":333.3,"kinematics::differential_ik":736.3,"kinematics::forward_frames":324.8,"kinematics::forward_kinematics":353.5,"kinematics::geometric_jacobian":371.7,"kinematics::gravity_compensation":738.8,"kinematics::inverse_dynamics":589.1,"kinematics::inverse_kinematics_dls":32580.0,"monitor::monitor_overhead_raw_check":1458.0,"monitor::monitor_overhead_with_monitor":1447.0,"planning::plan / AStar":13590000.0,"planning::plan / Direct":23270.0,"planning::plan / PathOptimizer":26400000.0,"planning::plan / Prm":70780000.0,"planning::plan / RrtConnect":251000.0,"planning::plan / RrtStar":4565000.0,"planning::plan / Stomp":25240000.0,"planning::plan_cartesian":173400.0,"planning::plan_constrained_rrt_connect":176500.0,"planning::plan_pose_goal":36180.0,"policy_rl::action_chunk_replace":41.66,"policy_rl::action_chunk_temporal_ensemble":209.3,"policy_rl::cartesian_action_vla":2520.0,"policy_rl::chunk_policy_infer_4_3_2":2520.0,"policy_rl::joint_action_delta":249.6,"policy_rl::joint_reach_observation":86.9,"policy_rl::policy_infer_linear_24_6":3999.0,"safety::safety_shield_braking_lookahead":2208.0,"safety::safety_shield_clear":4249.0,"trajectory::blend_and_time_cartesian_path":657100.0,"trajectory::follow_trajectory_1khz":815100.0,"trajectory::parameterize_profile / Cubic":18930.0,"trajectory::parameterize_profile / MinimumJerk":39600.0,"trajectory::parameterize_profile / SCurve":39450.0,"trajectory::parameterize_profile / Trapezoidal":21470.0,"trajectory::sample_quintic_1khz":782900.0,"trajectory::setpoint_mux_blend_1khz":27000.0,"trajectory::setpoint_mux_passthrough":92.77}},"macos-x64":{"runner":"macos-15-intel","arch":"x86_64","cpu":"Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1783.0,"collision::check_configuration_self":923.8,"collision::is_configuration_collision_free_scene":1847.0,"collision::is_segment_collision_free_scene":133300.0,"controller::controller_effort_hold_brake":1274.0,"controller::controller_effort_model_based":1624.0,"controller::controller_effort_pd":309.2,"controller::controller_position_rate_limited":369.4,"kinematics::body_jacobian":762.7,"kinematics::differential_ik":2032.0,"kinematics::forward_frames":624.8,"kinematics::forward_kinematics":1033.0,"kinematics::geometric_jacobian":1095.0,"kinematics::gravity_compensation":2018.0,"kinematics::inverse_dynamics":2037.0,"kinematics::inverse_kinematics_dls":35050.0,"monitor::monitor_overhead_raw_check":1617.0,"monitor::monitor_overhead_with_monitor":1604.0,"planning::plan / AStar":16440000.0,"planning::plan / Direct":16470.0,"planning::plan / PathOptimizer":31720000.0,"planning::plan / Prm":78990000.0,"planning::plan / RrtConnect":440200.0,"planning::plan / RrtStar":6268000.0,"planning::plan / Stomp":22920000.0,"planning::plan_cartesian":334600.0,"planning::plan_constrained_rrt_connect":390900.0,"planning::plan_pose_goal":30270.0,"policy_rl::action_chunk_replace":69.69,"policy_rl::action_chunk_temporal_ensemble":666.6,"policy_rl::cartesian_action_vla":1989.0,"policy_rl::chunk_policy_infer_4_3_2":5492.0,"policy_rl::joint_action_delta":935.8,"policy_rl::joint_reach_observation":143.8,"policy_rl::policy_infer_linear_24_6":4902.0,"safety::safety_shield_braking_lookahead":5949.0,"safety::safety_shield_clear":4606.0,"trajectory::blend_and_time_cartesian_path":978700.0,"trajectory::follow_trajectory_1khz":849100.0,"trajectory::parameterize_profile / Cubic":52750.0,"trajectory::parameterize_profile / MinimumJerk":66650.0,"trajectory::parameterize_profile / SCurve":73170.0,"trajectory::parameterize_profile / Trapezoidal":54390.0,"trajectory::sample_quintic_1khz":716600.0,"trajectory::setpoint_mux_blend_1khz":46520.0,"trajectory::setpoint_mux_passthrough":149.2}},"windows-arm64":{"runner":"windows-11-arm","arch":"x86_64","cpu":"Cobalt 100","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1399.0,"collision::check_configuration_self":643.4,"collision::is_configuration_collision_free_scene":1374.0,"collision::is_segment_collision_free_scene":102300.0,"controller::controller_effort_hold_brake":799.7,"controller::controller_effort_model_based":774.7,"controller::controller_effort_pd":96.58,"controller::controller_position_rate_limited":130.1,"kinematics::body_jacobian":499.7,"kinematics::differential_ik":799.7,"kinematics::forward_frames":405.9,"kinematics::forward_kinematics":396.5,"kinematics::geometric_jacobian":443.4,"kinematics::gravity_compensation":680.9,"kinematics::inverse_dynamics":668.4,"kinematics::inverse_kinematics_dls":14390.0,"monitor::monitor_overhead_raw_check":699.7,"monitor::monitor_overhead_with_monitor":649.7,"planning::plan / AStar":10120000.0,"planning::plan / Direct":10790.0,"planning::plan / PathOptimizer":21020000.0,"planning::plan / Prm":46450000.0,"planning::plan / RrtConnect":248500.0,"planning::plan / RrtStar":3206000.0,"planning::plan / Stomp":16030000.0,"planning::plan_cartesian":198100.0,"planning::plan_constrained_rrt_connect":221800.0,"planning::plan_pose_goal":16190.0,"policy_rl::action_chunk_replace":46.97,"policy_rl::action_chunk_temporal_ensemble":327.8,"policy_rl::cartesian_action_vla":1218.0,"policy_rl::chunk_policy_infer_4_3_2":3599.0,"policy_rl::joint_action_delta":254.3,"policy_rl::joint_reach_observation":37.6,"policy_rl::policy_infer_linear_24_6":2799.0,"safety::safety_shield_braking_lookahead":3499.0,"safety::safety_shield_clear":1949.0,"trajectory::blend_and_time_cartesian_path":533100.0,"trajectory::follow_trajectory_1khz":375700.0,"trajectory::parameterize_profile / Cubic":18690.0,"trajectory::parameterize_profile / MinimumJerk":25590.0,"trajectory::parameterize_profile / SCurve":31190.0,"trajectory::parameterize_profile / Trapezoidal":20090.0,"trajectory::sample_quintic_1khz":399700.0,"trajectory::setpoint_mux_blend_1khz":26990.0,"trajectory::setpoint_mux_passthrough":58.3}},"windows-x64":{"runner":"windows-latest","arch":"x86_64","cpu":"AMD EPYC 7763 64-Core Processor","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1499.0,"collision::check_configuration_self":699.6,"collision::is_configuration_collision_free_scene":1524.0,"collision::is_segment_collision_free_scene":110500.0,"controller::controller_effort_hold_brake":799.6,"controller::controller_effort_model_based":862.1,"controller::controller_effort_pd":132.5,"controller::controller_position_rate_limited":148.1,"kinematics::body_jacobian":499.6,"kinematics::differential_ik":893.4,"kinematics::forward_frames":421.5,"kinematics::forward_kinematics":409.0,"kinematics::geometric_jacobian":434.0,"kinematics::gravity_compensation":699.6,"kinematics::inverse_dynamics":687.1,"kinematics::inverse_kinematics_dls":14790.0,"monitor::monitor_overhead_raw_check":699.6,"monitor::monitor_overhead_with_monitor":693.4,"planning::plan / AStar":11380000.0,"planning::plan / Direct":11690.0,"planning::plan / PathOptimizer":23280000.0,"planning::plan / Prm":55380000.0,"planning::plan / RrtConnect":273400.0,"planning::plan / RrtStar":4268000.0,"planning::plan / Stomp":15030000.0,"planning::plan_cartesian":249600.0,"planning::plan_constrained_rrt_connect":225000.0,"planning::plan_pose_goal":29790.0,"policy_rl::action_chunk_replace":99.69,"policy_rl::action_chunk_temporal_ensemble":265.3,"policy_rl::cartesian_action_vla":1374.0,"policy_rl::chunk_policy_infer_4_3_2":3337.0,"policy_rl::joint_action_delta":321.5,"policy_rl::joint_reach_observation":50.86,"policy_rl::policy_infer_linear_24_6":6224.0,"safety::safety_shield_braking_lookahead":3799.0,"safety::safety_shield_clear":2087.0,"trajectory::blend_and_time_cartesian_path":643600.0,"trajectory::follow_trajectory_1khz":690600.0,"trajectory::parameterize_profile / Cubic":18940.0,"trajectory::parameterize_profile / MinimumJerk":24240.0,"trajectory::parameterize_profile / SCurve":58690.0,"trajectory::parameterize_profile / Trapezoidal":21490.0,"trajectory::sample_quintic_1khz":881100.0,"trajectory::setpoint_mux_blend_1khz":46790.0,"trajectory::setpoint_mux_passthrough":145.7}}}},{"id":"2026-12-07T10-57-46Z_9f5d3833","file":"runs/2026-12-07T10-57-46Z_9f5d3833.json","version":"0.10.0","commit":"9f5d38335c924e8829df3ea559498ce1df6d8ae8","short_commit":"9f5d3833","commit_date":"2026-12-07T11:40:48+01:00","commit_subject":"feat(kinematics): add CRBA mass matrix, Coriolis terms, ABA forward dynamics, and inertial regressor (REP-27) (#73)","tag":null,"generated_at":"2026-12-07T10:57:46Z","trigger":"push","note":"","systems":{"linux-arm64":{"runner":"ubuntu-24.04-arm","arch":"aarch64","cpu":"Neoverse-N2","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1399.0,"collision::check_configuration_self":651.7,"collision::is_configuration_collision_free_scene":1399.0,"collision::is_segment_collision_free_scene":100900.0,"controller::controller_effort_hold_brake":731.7,"controller::controller_effort_model_based":773.5,"controller::controller_effort_pd":96.7,"controller::controller_position_rate_limited":141.5,"kinematics::body_jacobian":511.7,"kinematics::coriolis_matrix":3087.0,"kinematics::differential_ik":855.7,"kinematics::forward_dynamics":1663.0,"kinematics::forward_frames":407.1,"kinematics::forward_kinematics":406.5,"kinematics::geometric_jacobian":444.5,"kinematics::gravity_compensation":687.7,"kinematics::inertial_regressor":4923.0,"kinematics::inverse_dynamics":677.7,"kinematics::inverse_kinematics_dls":14580.0,"kinematics::mass_matrix":1069.0,"monitor::monitor_overhead_raw_check":679.7,"monitor::monitor_overhead_with_monitor":649.7,"planning::plan / AStar":9843000.0,"planning::plan / Direct":10500.0,"planning::plan / PathOptimizer":20780000.0,"planning::plan / Prm":45010000.0,"planning::plan / RrtConnect":243500.0,"planning::plan / RrtStar":3171000.0,"planning::plan / Stomp":15790000.0,"planning::plan_cartesian":201100.0,"planning::plan_constrained_rrt_connect":204500.0,"planning::plan_pose_goal":15480.0,"policy_rl::action_chunk_replace":45.2,"policy_rl::action_chunk_temporal_ensemble":326.7,"policy_rl::cartesian_action_vla":1255.0,"policy_rl::chunk_policy_infer_4_3_2":1847.0,"policy_rl::joint_action_delta":259.7,"policy_rl::joint_reach_observation":39.95,"policy_rl::policy_infer_linear_24_6":1835.0,"safety::safety_shield_braking_lookahead":3479.0,"safety::safety_shield_clear":1955.0,"trajectory::blend_and_time_cartesian_path":531000.0,"trajectory::follow_trajectory_1khz":359200.0,"trajectory::parameterize_profile / Cubic":17720.0,"trajectory::parameterize_profile / MinimumJerk":24200.0,"trajectory::parameterize_profile / SCurve":29620.0,"trajectory::parameterize_profile / Trapezoidal":18910.0,"trajectory::sample_quintic_1khz":363500.0,"trajectory::setpoint_mux_blend_1khz":26410.0,"trajectory::setpoint_mux_passthrough":57.2}},"linux-x64":{"runner":"ubuntu-latest","arch":"x86_64","cpu":"AMD EPYC 9V74 80-Core Processor","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1191.0,"collision::check_configuration_self":605.6,"collision::is_configuration_collision_free_scene":1271.0,"collision::is_segment_collision_free_scene":85210.0,"controller::controller_effort_hold_brake":620.7,"controller::controller_effort_model_based":673.2,"controller::controller_effort_pd":110.5,"controller::controller_position_rate_limited":129.9,"kinematics::body_jacobian":410.7,"kinematics::coriolis_matrix":2833.0,"kinematics::differential_ik":730.7,"kinematics::forward_dynamics":1461.0,"kinematics::forward_frames":340.2,"kinematics::forward_kinematics":322.7,"kinematics::geometric_jacobian":367.7,"kinematics::gravity_compensation":600.7,"kinematics::inertial_regressor":3975.0,"kinematics::inverse_dynamics":560.4,"kinematics::inverse_kinematics_dls":12190.0,"kinematics::mass_matrix":918.6,"monitor::monitor_overhead_raw_check":590.7,"monitor::monitor_overhead_with_monitor":575.4,"planning::plan / AStar":9405000.0,"planning::plan / Direct":9438.0,"planning::plan / PathOptimizer":19080000.0,"planning::plan / Prm":45210000.0,"planning::plan / RrtConnect":222400.0,"planning::plan / RrtStar":3686000.0,"planning::plan / Stomp":11970000.0,"planning::plan_cartesian":186600.0,"planning::plan_constrained_rrt_connect":181100.0,"planning::plan_pose_goal":14170.0,"policy_rl::action_chunk_replace":39.72,"policy_rl::action_chunk_temporal_ensemble":226.3,"policy_rl::cartesian_action_vla":1131.0,"policy_rl::chunk_policy_infer_4_3_2":1622.0,"policy_rl::joint_action_delta":375.2,"policy_rl::joint_reach_observation":95.19,"policy_rl::policy_infer_linear_24_6":1601.0,"safety::safety_shield_braking_lookahead":2934.0,"safety::safety_shield_clear":1642.0,"trajectory::blend_and_time_cartesian_path":531700.0,"trajectory::follow_trajectory_1khz":534500.0,"trajectory::parameterize_profile / Cubic":20000.0,"trajectory::parameterize_profile / MinimumJerk":24570.0,"trajectory::parameterize_profile / SCurve":27740.0,"trajectory::parameterize_profile / Trapezoidal":19790.0,"trajectory::sample_quintic_1khz":546600.0,"trajectory::setpoint_mux_blend_1khz":24160.0,"trajectory::setpoint_mux_passthrough":75.47}},"macos-arm64":{"runner":"macos-latest","arch":"arm64","cpu":"Apple M1 (Virtual)","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":770.5,"collision::check_configuration_self":426.7,"collision::is_configuration_collision_free_scene":807.0,"collision::is_segment_collision_free_scene":63330.0,"controller::controller_effort_hold_brake":614.2,"controller::controller_effort_model_based":655.9,"controller::controller_effort_pd":191.0,"controller::controller_position_rate_limited":301.7,"kinematics::body_jacobian":416.6,"kinematics::coriolis_matrix":2458.0,"kinematics::differential_ik":765.2,"kinematics::forward_dynamics":1640.0,"kinematics::forward_frames":952.7,"kinematics::forward_kinematics":947.4,"kinematics::geometric_jacobian":374.6,"kinematics::gravity_compensation":593.4,"kinematics::inertial_regressor":2874.0,"kinematics::inverse_dynamics":583.0,"kinematics::inverse_kinematics_dls":14430.0,"kinematics::mass_matrix":1041.0,"monitor::monitor_overhead_raw_check":583.6,"monitor::monitor_overhead_with_monitor":520.5,"planning::plan / AStar":12960000.0,"planning::plan / Direct":7103.0,"planning::plan / PathOptimizer":18770000.0,"planning::plan / Prm":36980000.0,"planning::plan / RrtConnect":357200.0,"planning::plan / RrtStar":5040000.0,"planning::plan / Stomp":18820000.0,"planning::plan_cartesian":179300.0,"planning::plan_constrained_rrt_connect":157700.0,"planning::plan_pose_goal":11200.0,"policy_rl::action_chunk_replace":35.79,"policy_rl::action_chunk_temporal_ensemble":198.8,"policy_rl::cartesian_action_vla":989.1,"policy_rl::chunk_policy_infer_4_3_2":4415.0,"policy_rl::joint_action_delta":207.9,"policy_rl::joint_reach_observation":41.33,"policy_rl::policy_infer_linear_24_6":4083.0,"safety::safety_shield_braking_lookahead":2207.0,"safety::safety_shield_clear":1218.0,"trajectory::blend_and_time_cartesian_path":446200.0,"trajectory::follow_trajectory_1khz":568100.0,"trajectory::parameterize_profile / Cubic":14990.0,"trajectory::parameterize_profile / MinimumJerk":22100.0,"trajectory::parameterize_profile / SCurve":24080.0,"trajectory::parameterize_profile / Trapezoidal":42720.0,"trajectory::sample_quintic_1khz":573100.0,"trajectory::setpoint_mux_blend_1khz":19850.0,"trajectory::setpoint_mux_passthrough":66.47}},"macos-x64":{"runner":"macos-15-intel","arch":"x86_64","cpu":"Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":3294.0,"collision::check_configuration_self":1662.0,"collision::is_configuration_collision_free_scene":3376.0,"collision::is_segment_collision_free_scene":260000.0,"controller::controller_effort_hold_brake":1458.0,"controller::controller_effort_model_based":1493.0,"controller::controller_effort_pd":227.7,"controller::controller_position_rate_limited":312.4,"kinematics::body_jacobian":1340.0,"kinematics::coriolis_matrix":6426.0,"kinematics::differential_ik":2430.0,"kinematics::forward_dynamics":4501.0,"kinematics::forward_frames":1084.0,"kinematics::forward_kinematics":1123.0,"kinematics::geometric_jacobian":1315.0,"kinematics::gravity_compensation":2286.0,"kinematics::inertial_regressor":9888.0,"kinematics::inverse_dynamics":1667.0,"kinematics::inverse_kinematics_dls":37680.0,"kinematics::mass_matrix":2809.0,"monitor::monitor_overhead_raw_check":1092.0,"monitor::monitor_overhead_with_monitor":1052.0,"planning::plan / AStar":18780000.0,"planning::plan / Direct":16830.0,"planning::plan / PathOptimizer":43330000.0,"planning::plan / Prm":95500000.0,"planning::plan / RrtConnect":656500.0,"planning::plan / RrtStar":8268000.0,"planning::plan / Stomp":26720000.0,"planning::plan_cartesian":392200.0,"planning::plan_constrained_rrt_connect":347800.0,"planning::plan_pose_goal":27520.0,"policy_rl::action_chunk_replace":103.3,"policy_rl::action_chunk_temporal_ensemble":709.5,"policy_rl::cartesian_action_vla":3327.0,"policy_rl::chunk_policy_infer_4_3_2":9018.0,"policy_rl::joint_action_delta":1099.0,"policy_rl::joint_reach_observation":159.0,"policy_rl::policy_infer_linear_24_6":8562.0,"safety::safety_shield_braking_lookahead":5133.0,"safety::safety_shield_clear":4651.0,"trajectory::blend_and_time_cartesian_path":1337000.0,"trajectory::follow_trajectory_1khz":943700.0,"trajectory::parameterize_profile / Cubic":53990.0,"trajectory::parameterize_profile / MinimumJerk":68200.0,"trajectory::parameterize_profile / SCurve":75320.0,"trajectory::parameterize_profile / Trapezoidal":55970.0,"trajectory::sample_quintic_1khz":737900.0,"trajectory::setpoint_mux_blend_1khz":71630.0,"trajectory::setpoint_mux_passthrough":233.6}},"windows-arm64":{"runner":"windows-11-arm","arch":"x86_64","cpu":"Cobalt 100","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1374.0,"collision::check_configuration_self":643.4,"collision::is_configuration_collision_free_scene":1374.0,"collision::is_segment_collision_free_scene":102400.0,"controller::controller_effort_hold_brake":724.7,"controller::controller_effort_model_based":768.4,"controller::controller_effort_pd":89.55,"controller::controller_position_rate_limited":139.5,"kinematics::body_jacobian":499.7,"kinematics::coriolis_matrix":3099.0,"kinematics::differential_ik":812.2,"kinematics::forward_dynamics":1637.0,"kinematics::forward_frames":405.9,"kinematics::forward_kinematics":393.4,"kinematics::geometric_jacobian":446.5,"kinematics::gravity_compensation":680.9,"kinematics::inertial_regressor":4899.0,"kinematics::inverse_dynamics":674.7,"kinematics::inverse_kinematics_dls":14690.0,"kinematics::mass_matrix":1043.0,"monitor::monitor_overhead_raw_check":699.7,"monitor::monitor_overhead_with_monitor":643.4,"planning::plan / AStar":9962000.0,"planning::plan / Direct":10590.0,"planning::plan / PathOptimizer":21010000.0,"planning::plan / Prm":45750000.0,"planning::plan / RrtConnect":243900.0,"planning::plan / RrtStar":3176000.0,"planning::plan / Stomp":15880000.0,"planning::plan_cartesian":197800.0,"planning::plan_constrained_rrt_connect":220100.0,"planning::plan_pose_goal":15790.0,"policy_rl::action_chunk_replace":46.19,"policy_rl::action_chunk_temporal_ensemble":327.8,"policy_rl::cartesian_action_vla":1218.0,"policy_rl::chunk_policy_infer_4_3_2":3399.0,"policy_rl::joint_action_delta":254.3,"policy_rl::joint_reach_observation":37.79,"policy_rl::policy_infer_linear_24_6":2999.0,"safety::safety_shield_braking_lookahead":3499.0,"safety::safety_shield_clear":1949.0,"trajectory::blend_and_time_cartesian_path":542300.0,"trajectory::follow_trajectory_1khz":380400.0,"trajectory::parameterize_profile / Cubic":18490.0,"trajectory::parameterize_profile / MinimumJerk":24990.0,"trajectory::parameterize_profile / SCurve":31190.0,"trajectory::parameterize_profile / Trapezoidal":19790.0,"trajectory::sample_quintic_1khz":400000.0,"trajectory::setpoint_mux_blend_1khz":27190.0,"trajectory::setpoint_mux_passthrough":61.03}},"windows-x64":{"runner":"windows-latest","arch":"x86_64","cpu":"AMD EPYC 9V74 80-Core Processor","rustc":"rustc 1.100.1 (20ddd0171 2026-11-25)","medians_ns":{"collision::check_configuration_scene":1499.0,"collision::check_configuration_self":718.4,"collision::is_configuration_collision_free_scene":1549.0,"collision::is_segment_collision_free_scene":114200.0,"controller::controller_effort_hold_brake":768.4,"controller::controller_effort_model_based":830.9,"controller::controller_effort_pd":143.4,"controller::controller_position_rate_limited":157.4,"kinematics::body_jacobian":599.6,"kinematics::coriolis_matrix":2899.0,"kinematics::differential_ik":887.1,"kinematics::forward_dynamics":1874.0,"kinematics::forward_frames":427.7,"kinematics::forward_kinematics":418.4,"kinematics::geometric_jacobian":455.9,"kinematics::gravity_compensation":724.6,"kinematics::inertial_regressor":5149.0,"kinematics::inverse_dynamics":705.9,"kinematics::inverse_kinematics_dls":15290.0,"kinematics::mass_matrix":1230.0,"monitor::monitor_overhead_raw_check":1199.0,"monitor::monitor_overhead_with_monitor":1055.0,"planning::plan / AStar":11570000.0,"planning::plan / Direct":11690.0,"planning::plan / PathOptimizer":23280000.0,"planning::plan / Prm":57330000.0,"planning::plan / RrtConnect":276200.0,"planning::plan / RrtStar":4728000.0,"planning::plan / Stomp":15360000.0,"planning::plan_cartesian":229400.0,"planning::plan_constrained_rrt_connect":227900.0,"planning::plan_pose_goal":17190.0,"policy_rl::action_chunk_replace":99.65,"policy_rl::action_chunk_temporal_ensemble":282.4,"policy_rl::cartesian_action_vla":1312.0,"policy_rl::chunk_policy_infer_4_3_2":3249.0,"policy_rl::joint_action_delta":324.6,"policy_rl::joint_reach_observation":50.04,"policy_rl::policy_infer_linear_24_6":2949.0,"safety::safety_shield_braking_lookahead":3699.0,"safety::safety_shield_clear":2087.0,"trajectory::blend_and_time_cartesian_path":633500.0,"trajectory::follow_trajectory_1khz":712100.0,"trajectory::parameterize_profile / Cubic":19890.0,"trajectory::parameterize_profile / MinimumJerk":24890.0,"trajectory::parameterize_profile / SCurve":32990.0,"trajectory::parameterize_profile / Trapezoidal":21390.0,"trajectory::sample_quintic_1khz":669200.0,"trajectory::setpoint_mux_blend_1khz":27490.0,"trajectory::setpoint_mux_passthrough":92.61}}}}]}</script>
+<script>
+(() => {
+  const HISTORY = JSON.parse(document.getElementById("bench-history-data").textContent);
+  const REPO_URL = "https://github.com/" + (HISTORY.repository || "ReposeRobotics/repose");
+  const GROUP_COLORS = {
+    trajectory: "#c7ff3d",
+    kinematics: "#60a5fa",
+    collision: "#34d399",
+    planning: "#f59e0b",
+    controller: "#c084fc",
+    policy_rl: "#38bdf8",
+    safety: "#f472b6",
+    monitor: "#fb923c",
+  };
+  const FALLBACK_COLORS = ["#c7ff3d","#60a5fa","#34d399","#f59e0b","#c084fc","#38bdf8","#f472b6","#fb923c"];
+  const PREFERRED_SYSTEMS = ["macos-arm64","windows-arm64","linux-arm64","macos-x64","linux-x64","windows-x64"];
+
+  const state = {
+    system: null,
+    mode: "composite",
+    selectedBench: null,
+    logScale: false,
+    fromIdx: 0,
+    toIdx: 0,
+    groupFilter: "all",
+    search: "",
+    sortBy: "speedup",
+    sortDir: "desc",
+    hiddenSeries: new Set(),
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+
+  function formatNs(ns) {
+    if (ns == null || !isFinite(ns)) return "—";
+    if (ns < 1e3) return ns < 100 ? ns.toFixed(1) + " ns" : Math.round(ns) + " ns";
+    if (ns < 1e6) { const u = ns / 1e3; return (u < 10 ? u.toFixed(2) : u < 100 ? u.toFixed(1) : Math.round(u)) + " µs"; }
+    if (ns < 1e9) { const m = ns / 1e6; return (m < 10 ? m.toFixed(2) : m < 100 ? m.toFixed(1) : Math.round(m)) + " ms"; }
+    return (ns / 1e9).toFixed(2) + " s";
+  }
+  function formatSpeedup(r) {
+    if (r == null || !isFinite(r) || r <= 0) return "—";
+    return (r >= 10 ? r.toFixed(1) : r.toFixed(2)) + "×";
+  }
+  function formatDelta(p) {
+    if (p == null || !isFinite(p)) return "—";
+    return (p > 0 ? "+" : "") + p.toFixed(1) + "%";
+  }
+  function geomean(vals) {
+    const pos = vals.filter((v) => v != null && isFinite(v) && v > 0);
+    if (!pos.length) return null;
+    return Math.exp(pos.reduce((a, b) => a + Math.log(b), 0) / pos.length);
+  }
+  function splitId(bid) {
+    const idx = bid.indexOf("::");
+    return idx >= 0 ? [bid.slice(0, idx), bid.slice(idx + 2)] : ["", bid];
+  }
+  function runLabel(r) {
+    if (r.tag) return r.tag;
+    const sha = r.short_commit || (r.commit || "").slice(0, 8);
+    return r.version ? `v${r.version} (${sha})` : sha || r.id;
+  }
+  function runDate(r) {
+    return (r.commit_date || r.generated_at || "").slice(0, 10);
+  }
+  function sysRuns(label) {
+    return (HISTORY.runs || []).filter((r) => r.systems && r.systems[label]);
+  }
+  function cpuChanges(runs, label) {
+    const out = [];
+    let prev = null, prevRun = null;
+    for (const r of runs) {
+      const cpu = ((r.systems[label] || {}).cpu || "").trim();
+      if (cpu && prev && cpu !== prev) {
+        out.push({ fromIdx: runs.indexOf(prevRun), toIdx: runs.indexOf(r), fromCpu: prev, toCpu: cpu, fromLabel: runLabel(prevRun), toLabel: runLabel(r) });
+      }
+      if (cpu) { prev = cpu; prevRun = r; }
+    }
+    return out;
+  }
+  function selectDefaultSystem() {
+    const systems = HISTORY.systems || [];
+    if (!systems.length) return null;
+    let best = systems[0], bestScore = [-1, -1, -1, -1];
+    for (const label of systems) {
+      const runs = sysRuns(label);
+      const hasCpu = runs.some((r) => ((r.systems[label] || {}).cpu || "").trim());
+      const stable = cpuChanges(runs, label).length === 0;
+      const idx = PREFERRED_SYSTEMS.indexOf(label);
+      const pref = idx >= 0 ? PREFERRED_SYSTEMS.length - idx : PREFERRED_SYSTEMS.length + (label.startsWith("local-") ? 2 : 0);
+      const sc = [runs.length, stable && hasCpu ? 1 : 0, stable ? 1 : 0, pref];
+      const diffIdx = sc.findIndex((v, i) => v !== bestScore[i]);
+      if (diffIdx >= 0 && sc[diffIdx] > bestScore[diffIdx]) {
+        best = label; bestScore = sc;
+      }
+    }
+    return best;
+  }
+  function compareRuns(a, b, label) {
+    const ma = (a.systems[label] || {}).medians_ns || {};
+    const mb = (b.systems[label] || {}).medians_ns || {};
+    const ids = Array.from(new Set([...Object.keys(ma), ...Object.keys(mb)])).sort();
+    const rows = [], speedups = [], byGroup = {};
+    for (const bid of ids) {
+      const [group, name] = splitId(bid);
+      const va = ma[bid] ?? null, vb = mb[bid] ?? null;
+      let sp = null, dp = null, status = "unchanged";
+      if (va != null && vb != null && va > 0 && vb > 0) {
+        sp = va / vb;
+        dp = ((vb - va) / va) * 100;
+        speedups.push(sp);
+        (byGroup[group] = byGroup[group] || []).push(sp);
+        status = dp <= -5 ? "faster" : dp >= 5 ? "slower" : "unchanged";
+      } else if (va == null && vb != null) status = "new";
+      else status = "removed";
+      rows.push({ id: bid, group, name, from: va, to: vb, speedup: sp, delta: dp, status });
+    }
+    const valsB = Object.values(mb).filter((v) => v > 0);
+    return {
+      rows,
+      sharedCount: speedups.length,
+      fromCount: Object.keys(ma).length,
+      toCount: Object.keys(mb).length,
+      geomean: geomean(speedups),
+      byGroup,
+      rtUnder1ms: valsB.filter((v) => v < 1e6).length,
+      rtUnder1us: valsB.filter((v) => v < 1e3).length,
+      rtTotal: valsB.length,
+    };
+  }
+  function colorForGroup(group, i = 0) {
+    return GROUP_COLORS[group] || FALLBACK_COLORS[i % FALLBACK_COLORS.length];
+  }
+
+  function initControls() {
+    const systems = HISTORY.systems || [];
+    state.system = selectDefaultSystem();
+    const sel = $("systemSelect");
+    sel.innerHTML = systems.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+    if (state.system) sel.value = state.system;
+    sel.addEventListener("change", () => {
+      state.system = sel.value;
+      state.hiddenSeries.clear();
+      syncRunSelectors(true);
+      renderAll();
+    });
+
+    $("chartTabs").querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.mode = btn.dataset.mode;
+        $("chartTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === btn));
+        renderChart();
+      });
+    });
+
+    $("benchSelect").addEventListener("change", (e) => {
+      state.selectedBench = e.target.value;
+      renderChart();
+      renderCompareTable();
+    });
+    $("scaleToggle").addEventListener("click", () => {
+      state.logScale = !state.logScale;
+      $("scaleToggle").textContent = "Scale: " + (state.logScale ? "Log" : "Linear");
+      renderChart();
+    });
+
+    $("fromSelect").addEventListener("change", (e) => { state.fromIdx = Number(e.target.value); renderCompareTable(); renderKpis(); });
+    $("toSelect").addEventListener("change", (e) => { state.toIdx = Number(e.target.value); renderCompareTable(); renderKpis(); });
+    $("presetBaselineBtn").addEventListener("click", () => {
+      const runs = sysRuns(state.system);
+      state.fromIdx = 0; state.toIdx = Math.max(0, runs.length - 1);
+      syncRunSelectors(false); renderCompareTable(); renderKpis();
+    });
+    $("presetPrevBtn").addEventListener("click", () => {
+      const runs = sysRuns(state.system);
+      state.fromIdx = Math.max(0, runs.length - 2); state.toIdx = Math.max(0, runs.length - 1);
+      syncRunSelectors(false); renderCompareTable(); renderKpis();
+    });
+    $("searchInput").addEventListener("input", (e) => { state.search = e.target.value.toLowerCase(); renderCompareTable(); });
+
+    document.querySelectorAll("th.sortable").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (state.sortBy === key) state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+        else { state.sortBy = key; state.sortDir = key === "group" || key === "name" ? "asc" : "desc"; }
+        renderCompareTable();
+      });
+    });
+
+    $("copyMdBtn").addEventListener("click", copyMarkdown);
+    $("csvBtn").addEventListener("click", downloadCsv);
+    $("printBtn").addEventListener("click", () => window.print());
+
+    syncRunSelectors(true);
+    renderAll();
+  }
+
+  function syncRunSelectors(resetRange) {
+    const runs = sysRuns(state.system);
+    if (resetRange) {
+      state.fromIdx = 0;
+      state.toIdx = Math.max(0, runs.length - 1);
+    }
+    const opts = runs.map((r, i) => `<option value="${i}">${esc(runLabel(r))} · ${esc(runDate(r))}</option>`).join("");
+    $("fromSelect").innerHTML = opts;
+    $("toSelect").innerHTML = opts;
+    if (runs.length) {
+      $("fromSelect").value = String(state.fromIdx);
+      $("toSelect").value = String(state.toIdx);
+    }
+    const latestMedians = runs.length ? Object.keys((runs[runs.length - 1].systems[state.system] || {}).medians_ns || {}).sort() : [];
+    const benchSel = $("benchSelect");
+    benchSel.innerHTML = latestMedians.map((id) => {
+      const [g, n] = splitId(id);
+      return `<option value="${esc(id)}">${esc(g)} / ${esc(n)}</option>`;
+    }).join("");
+    if (!state.selectedBench || !latestMedians.includes(state.selectedBench)) {
+      state.selectedBench = latestMedians.find((id) => id.includes("SCurve")) || latestMedians[0] || null;
+    }
+    if (state.selectedBench) benchSel.value = state.selectedBench;
+  }
+
+  function renderHeader() {
+    const runs = sysRuns(state.system);
+    if (!runs.length) {
+      $("spanPill").textContent = "No runs";
+      return;
+    }
+    const first = runs[0], last = runs[runs.length - 1];
+    $("spanPill").textContent = runs.length > 1
+      ? `${runLabel(first)} → ${runLabel(last)} · ${runs.length} runs`
+      : `${runLabel(first)} · 1 run`;
+    const cpu = ((last.systems[state.system] || {}).cpu || "").trim() || "CPU unspecified";
+    const changes = cpuChanges(runs, state.system);
+    const pill = $("cpuPill");
+    if (changes.length === 0) {
+      pill.className = "pill accent";
+      pill.textContent = "Stable CPU · " + cpu;
+      $("cpuBanner").className = "banner";
+    } else {
+      pill.className = "pill warn";
+      pill.textContent = `CPU changed (${changes.length}×) · ${cpu}`;
+      const list = changes.map((c) => `${c.fromLabel} → ${c.toLabel}: ${c.fromCpu} → ${c.toCpu}`).join("; ");
+      $("cpuBanner").innerHTML = `<strong>Runner hardware variance detected on ${esc(state.system)}:</strong> GitHub-hosted VMs swapped CPU models between runs (${esc(list)}). Switch to a hardware-stable runner (e.g. <code>macos-arm64</code> or <code>windows-arm64</code>) or a local single-machine backfill for strictly apples-to-apples comparisons.`;
+      $("cpuBanner").className = "banner show";
+    }
+    $("footerMeta").textContent = `Generated ${HISTORY.generated_at || "—"} · ${HISTORY.runs.length} total run(s) · ${(HISTORY.systems || []).length} system(s)`;
+  }
+
+  function renderKpis() {
+    const runs = sysRuns(state.system);
+    if (!runs.length) { $("kpiGrid").innerHTML = ""; return; }
+    const a = runs[state.fromIdx], b = runs[state.toIdx];
+    const cmp = compareRuns(a, b, state.system);
+    const bestWin = cmp.rows.filter((r) => r.speedup != null).sort((x, y) => y.speedup - x.speedup)[0];
+    const gmClass = cmp.geomean == null ? "" : cmp.geomean >= 1.05 ? "accent" : cmp.geomean <= 0.95 ? "danger" : "";
+    const groupsCount = new Set(cmp.rows.filter((r) => r.to != null).map((r) => r.group)).size;
+
+    $("kpiGrid").innerHTML = `
+      <div class="kpi">
+        <div class="kpi-label">Overall Speedup (Geomean)</div>
+        <div class="kpi-value ${gmClass}">${runs.length > 1 && state.fromIdx !== state.toIdx ? formatSpeedup(cmp.geomean) : "1.00×"}</div>
+        <div class="kpi-sub">${cmp.sharedCount} shared ops · ${esc(runLabel(a))} &rarr; ${esc(runLabel(b))}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Biggest Speedup</div>
+        <div class="kpi-value accent">${bestWin && state.fromIdx !== state.toIdx ? formatSpeedup(bestWin.speedup) : "—"}</div>
+        <div class="kpi-sub">${bestWin && state.fromIdx !== state.toIdx ? `${esc(bestWin.group)} / ${esc(bestWin.name)}<br>${formatNs(bestWin.from)} &rarr; ${formatNs(bestWin.to)}` : "Add another run to measure deltas"}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">1 kHz Real-Time Headroom</div>
+        <div class="kpi-value">${cmp.rtUnder1ms} / ${cmp.rtTotal}</div>
+        <div class="kpi-sub">${cmp.rtUnder1ms} ops under 1 ms · ${cmp.rtUnder1us} sub-microsecond (&lt;1 µs)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Benchmarked Coverage</div>
+        <div class="kpi-value">${cmp.fromCount === cmp.toCount ? cmp.toCount : `${cmp.fromCount} → ${cmp.toCount}`}</div>
+        <div class="kpi-sub">${groupsCount} subsystems across ${runs.length} snapshot(s)</div>
+      </div>
+    `;
+  }
+
+  function buildChartSeries(runs) {
+    const baseMedians = (runs[0].systems[state.system] || {}).medians_ns || {};
+    if (state.mode === "composite") {
+      const pts = runs.map((r, i) => {
+        const m = (r.systems[state.system] || {}).medians_ns || {};
+        const ratios = [];
+        for (const [k, bv] of Object.entries(baseMedians)) {
+          if (bv > 0 && m[k] > 0) ratios.push(bv / m[k]);
+        }
+        return { i, y: geomean(ratios) };
+      });
+      return {
+        title: "Composite Speedup Trajectory (Geometric Mean)",
+        desc: "Geometric mean speedup across all baseline benchmarks (1.0× = earliest run, higher = faster). Click a point to open the commit.",
+        yKind: "speedup",
+        series: [{ key: "composite", label: "Overall Geomean", color: "#c7ff3d", fill: true, pts }],
+      };
+    }
+    if (state.mode === "categories") {
+      const groups = Array.from(new Set(Object.keys(baseMedians).map((id) => splitId(id)[0]))).sort();
+      const series = groups.map((g, gi) => {
+        const pts = runs.map((r, i) => {
+          const m = (r.systems[state.system] || {}).medians_ns || {};
+          const ratios = [];
+          for (const [k, bv] of Object.entries(baseMedians)) {
+            if (splitId(k)[0] === g && bv > 0 && m[k] > 0) ratios.push(bv / m[k]);
+          }
+          return { i, y: geomean(ratios) };
+        });
+        return { key: g, label: g, color: colorForGroup(g, gi), fill: false, pts };
+      });
+      return {
+        title: "Subsystem Speedup Trajectory",
+        desc: "Geometric mean speedup per subsystem relative to the earliest run (click legend items to toggle).",
+        yKind: "speedup",
+        series,
+      };
+    }
+    const bid = state.selectedBench;
+    const [grp, name] = bid ? splitId(bid) : ["", "—"];
+    const pts = runs.map((r, i) => {
+      const v = ((r.systems[state.system] || {}).medians_ns || {})[bid];
+      return { i, y: v > 0 ? v : null };
+    });
+    return {
+      title: `Latency Trajectory — ${grp} / ${name}`,
+      desc: "Median wall-clock latency per recorded run (lower is faster). Click any row below to switch benchmarks.",
+      yKind: "ns",
+      series: [{ key: bid || "bench", label: `${grp} / ${name}`, color: colorForGroup(grp, 0), fill: true, pts }],
+    };
+  }
+
+  function renderChart() {
+    const runs = sysRuns(state.system);
+    const svg = $("chartSvg");
+    const legend = $("chartLegend");
+    $("benchSelect").style.display = state.mode === "single" ? "" : "none";
+    $("scaleToggle").style.display = state.mode === "single" ? "" : "none";
+
+    if (!runs.length) {
+      svg.innerHTML = `<text x="50%" y="50%" text-anchor="middle" fill="#9898a3" font-size="14">No benchmark runs available.</text>`;
+      legend.innerHTML = "";
+      return;
+    }
+
+    const cfg = buildChartSeries(runs);
+    $("chartTitle").textContent = cfg.title;
+    $("chartDesc").textContent = cfg.desc;
+
+    const visibleSeries = cfg.series.filter((s) => !state.hiddenSeries.has(s.key));
+    const allY = visibleSeries.flatMap((s) => s.pts.map((p) => p.y)).filter((v) => v != null && isFinite(v) && v > 0);
+
+    const W = 1000, H = 340, pad = { top: 24, right: 24, bottom: 48, left: 74 };
+    const pw = W - pad.left - pad.right, ph = H - pad.top - pad.bottom;
+
+    let yMin, yMax;
+    const useLog = cfg.yKind === "ns" && state.logScale;
+    if (!allY.length) { yMin = 0; yMax = 2; }
+    else if (useLog) {
+      yMin = Math.min(...allY) * 0.8;
+      yMax = Math.max(...allY) * 1.25;
+    } else if (cfg.yKind === "speedup") {
+      yMin = Math.min(0.8, Math.min(...allY) * 0.9);
+      yMax = Math.max(1.25, Math.max(...allY) * 1.12);
+    } else {
+      yMin = 0;
+      yMax = Math.max(...allY) * 1.15;
+    }
+
+    const xOf = (i) => runs.length === 1 ? pad.left + pw / 2 : pad.left + (i / (runs.length - 1)) * pw;
+    const yOf = (v) => {
+      if (useLog) {
+        const t = (Math.log10(v) - Math.log10(yMin)) / (Math.log10(yMax) - Math.log10(yMin) || 1);
+        return pad.top + ph - t * ph;
+      }
+      const t = (v - yMin) / (yMax - yMin || 1);
+      return pad.top + ph - t * ph;
+    };
+
+    const parts = [];
+    const fillColor = (visibleSeries[0] && visibleSeries[0].color) || "#c7ff3d";
+    parts.push(`<defs><linearGradient id="limeGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${fillColor}" stop-opacity="0.22"/><stop offset="100%" stop-color="${fillColor}" stop-opacity="0"/></linearGradient></defs>`);
+
+    // Y gridlines
+    const ticks = 5;
+    for (let t = 0; t <= ticks; t++) {
+      const frac = t / ticks;
+      const val = useLog ? Math.pow(10, Math.log10(yMin) + frac * (Math.log10(yMax) - Math.log10(yMin))) : yMin + frac * (yMax - yMin);
+      const y = yOf(val);
+      const lbl = cfg.yKind === "speedup" ? formatSpeedup(val) : formatNs(val);
+      parts.push(`<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#222229" stroke-width="1"/>`);
+      parts.push(`<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="#8b8b96" font-size="11" font-family="ui-monospace,monospace">${esc(lbl)}</text>`);
+    }
+
+    // Baseline 1.0x reference line
+    if (cfg.yKind === "speedup" && yMin <= 1.0 && yMax >= 1.0) {
+      const y1 = yOf(1.0);
+      parts.push(`<line x1="${pad.left}" y1="${y1}" x2="${W - pad.right}" y2="${y1}" stroke="#52525b" stroke-width="1" stroke-dasharray="4 4"/>`);
+      parts.push(`<text x="${W - pad.right}" y="${y1 - 6}" text-anchor="end" fill="#71717a" font-size="10.5" font-family="ui-monospace,monospace">1.0× baseline</text>`);
+    }
+
+    // CPU change vertical markers
+    for (const ch of cpuChanges(runs, state.system)) {
+      const x = (xOf(ch.fromIdx) + xOf(ch.toIdx)) / 2;
+      parts.push(`<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + ph}" stroke="#fbbf24" stroke-opacity="0.45" stroke-dasharray="3 3"/>`);
+      parts.push(`<text x="${x}" y="${pad.top - 7}" text-anchor="middle" fill="#fbbf24" font-size="10" font-family="ui-monospace,monospace">CPU swap</text>`);
+    }
+
+    // X-axis labels (thin out when many runs)
+    const maxLabels = 8;
+    const step = Math.max(1, Math.ceil(runs.length / maxLabels));
+    runs.forEach((r, i) => {
+      if (i % step !== 0 && i !== runs.length - 1) return;
+      const x = xOf(i);
+      const label = r.tag || ("v" + (r.version || "?"));
+      parts.push(`<text x="${x}" y="${H - 22}" text-anchor="middle" fill="#d4d4d8" font-size="11" font-family="ui-monospace,monospace">${esc(label)}</text>`);
+      parts.push(`<text x="${x}" y="${H - 8}" text-anchor="middle" fill="#71717a" font-size="10" font-family="ui-monospace,monospace">${esc(runDate(r))}</text>`);
+    });
+
+    // Series paths & dots
+    for (const s of visibleSeries) {
+      const valid = s.pts.filter((p) => p.y != null && isFinite(p.y) && p.y > 0);
+      if (!valid.length) continue;
+      if (valid.length >= 2) {
+        const d = valid.map((p, idx) => `${idx === 0 ? "M" : "L"}${xOf(p.i).toFixed(1)},${yOf(p.y).toFixed(1)}`).join(" ");
+        if (s.fill) {
+          const area = `${d} L${xOf(valid[valid.length - 1].i).toFixed(1)},${(pad.top + ph).toFixed(1)} L${xOf(valid[0].i).toFixed(1)},${(pad.top + ph).toFixed(1)} Z`;
+          parts.push(`<path d="${area}" fill="url(#limeGrad)"/>`);
+        }
+        parts.push(`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${state.mode === "categories" ? 2.1 : 2.6}" stroke-linejoin="round" stroke-linecap="round"/>`);
+      }
+      for (const p of valid) {
+        const cx = xOf(p.i), cy = yOf(p.y);
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="${runs.length > 25 ? 3 : 4.5}" fill="#09090a" stroke="${s.color}" stroke-width="2.2"/>`);
+      }
+    }
+
+    // Interactive hover columns
+    parts.push(`<line id="hoverGuide" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + ph}" stroke="#c7ff3d" stroke-opacity="0.35" stroke-width="1" visibility="hidden"/>`);
+    runs.forEach((r, i) => {
+      const x = xOf(i);
+      const half = runs.length === 1 ? pw / 2 : (pw / (runs.length - 1)) / 2;
+      parts.push(`<rect class="hover-zone" data-idx="${i}" x="${Math.max(pad.left, x - half)}" y="${pad.top}" width="${Math.min(W - pad.right, x + half) - Math.max(pad.left, x - half)}" height="${ph}" fill="transparent" style="cursor:pointer"/>`);
+    });
+
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = parts.join("");
+
+    // Legend
+    legend.innerHTML = cfg.series.map((s) => `
+      <span class="legend-item ${state.hiddenSeries.has(s.key) ? "off" : ""}" data-key="${esc(s.key)}">
+        <span class="legend-swatch" style="background:${s.color}"></span>${esc(s.label)}
+      </span>
+    `).join("");
+    legend.querySelectorAll(".legend-item").forEach((el) => {
+      el.addEventListener("click", () => {
+        const k = el.dataset.key;
+        if (state.hiddenSeries.has(k)) state.hiddenSeries.delete(k); else state.hiddenSeries.add(k);
+        renderChart();
+      });
+    });
+
+    const tt = $("tooltip");
+    const guide = svg.querySelector("#hoverGuide");
+    svg.querySelectorAll(".hover-zone").forEach((rect) => {
+      rect.addEventListener("mouseenter", (e) => showTooltip(Number(rect.dataset.idx), e));
+      rect.addEventListener("mousemove", (e) => positionTooltip(e));
+      rect.addEventListener("mouseleave", () => { tt.className = "tooltip"; guide.setAttribute("visibility", "hidden"); });
+      rect.addEventListener("click", () => {
+        const r = runs[Number(rect.dataset.idx)];
+        if (r && r.commit) window.open(`${REPO_URL}/commit/${r.commit}`, "_blank", "noopener");
+      });
+    });
+
+    function showTooltip(idx, e) {
+      const r = runs[idx];
+      const sys = r.systems[state.system] || {};
+      guide.setAttribute("x1", xOf(idx));
+      guide.setAttribute("x2", xOf(idx));
+      guide.setAttribute("visibility", "visible");
+      const rowsHtml = visibleSeries.map((s) => {
+        const p = s.pts[idx];
+        const val = p && p.y != null ? (cfg.yKind === "speedup" ? formatSpeedup(p.y) : formatNs(p.y)) : "—";
+        return `<div class="tt-row"><span style="color:${s.color}">${esc(s.label)}</span><span>${esc(val)}</span></div>`;
+      }).join("");
+      tt.innerHTML = `
+        <div class="tt-head">${esc(runLabel(r))} · ${esc(runDate(r))}</div>
+        ${r.commit_subject ? `<div class="tt-sub">${esc(r.commit_subject)}</div>` : ""}
+        <div class="tt-meta">${esc(sys.cpu || "CPU unspecified")} · ${esc(r.trigger || "ci")}</div>
+        ${rowsHtml}
+      `;
+      tt.className = "tooltip show";
+      positionTooltip(e);
+    }
+    function positionTooltip(e) {
+      const box = svg.parentElement.getBoundingClientRect();
+      let left = e.clientX - box.left + 14;
+      let top = e.clientY - box.top - 10;
+      if (left + 280 > box.width) left = Math.max(8, e.clientX - box.left - 270);
+      if (top + 160 > box.height) top = Math.max(8, box.height - 170);
+      tt.style.left = left + "px";
+      tt.style.top = Math.max(4, top) + "px";
+    }
+  }
+
+  function makeSparkline(runs, bid) {
+    const vals = runs.map((r) => ((r.systems[state.system] || {}).medians_ns || {})[bid]).filter((v) => v != null && v > 0);
+    if (vals.length < 2) return `<svg class="spark" viewBox="0 0 88 22"><line x1="6" y1="11" x2="82" y2="11" stroke="#34343e" stroke-dasharray="2 2"/></svg>`;
+    const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+    const pts = vals.map((v, i) => {
+      const x = 4 + (i / (vals.length - 1)) * 80;
+      const y = 18 - ((v - min) / span) * 14;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    const color = vals[vals.length - 1] <= vals[0] * 0.95 ? "#c7ff3d" : vals[vals.length - 1] >= vals[0] * 1.05 ? "#ff6b6b" : "#9898a3";
+    return `<svg class="spark" viewBox="0 0 88 22"><polyline fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/></svg>`;
+  }
+
+  function renderCompareTable() {
+    const runs = sysRuns(state.system);
+    if (!runs.length) { $("compareBody").innerHTML = ""; return; }
+    const cmp = compareRuns(runs[state.fromIdx], runs[state.toIdx], state.system);
+
+    const groups = ["all", ...Array.from(new Set(cmp.rows.map((r) => r.group))).sort()];
+    $("groupPills").innerHTML = groups.map((g) => `<button class="${state.groupFilter === g ? "active" : ""}" data-group="${esc(g)}">${esc(g)}</button>`).join("");
+    $("groupPills").querySelectorAll("button").forEach((b) => {
+      b.addEventListener("click", () => { state.groupFilter = b.dataset.group; renderCompareTable(); });
+    });
+
+    let rows = cmp.rows.filter((r) => {
+      if (state.groupFilter !== "all" && r.group !== state.groupFilter) return false;
+      if (state.search && !(r.name.toLowerCase().includes(state.search) || r.group.toLowerCase().includes(state.search))) return false;
+      return true;
+    });
+
+    const dir = state.sortDir === "asc" ? 1 : -1;
+    rows.sort((a, b) => {
+      if (state.sortBy === "group") return dir * (a.group.localeCompare(b.group) || a.name.localeCompare(b.name));
+      if (state.sortBy === "name") return dir * a.name.localeCompare(b.name);
+      const va = a[state.sortBy] ?? (dir > 0 ? Infinity : -Infinity);
+      const vb = b[state.sortBy] ?? (dir > 0 ? Infinity : -Infinity);
+      return dir * (va - vb);
+    });
+
+    $("compareBody").innerHTML = rows.map((r) => {
+      const cls = r.status === "faster" ? "faster" : r.status === "slower" ? "slower" : "neutral";
+      const spHtml = r.status === "new" ? `<span class="new-badge">NEW</span>` : `<span class="${cls}">${formatSpeedup(r.speedup)}</span>`;
+      const dpHtml = r.status === "new" ? `<span class="neutral">—</span>` : `<span class="${cls}">${formatDelta(r.delta)}</span>`;
+      const selected = state.mode === "single" && state.selectedBench === r.id ? "selected" : "";
+      return `
+        <tr class="clickable ${selected}" data-bid="${esc(r.id)}">
+          <td><span class="grp-tag" style="border-color:${colorForGroup(r.group)}55;color:${colorForGroup(r.group)}">${esc(r.group)}</span></td>
+          <td class="bench-name">${esc(r.name)}</td>
+          <td class="num">${makeSparkline(runs, r.id)}</td>
+          <td class="num">${formatNs(r.from)}</td>
+          <td class="num">${formatNs(r.to)}</td>
+          <td class="num">${spHtml}</td>
+          <td class="num">${dpHtml}</td>
+        </tr>
+      `;
+    }).join("");
+
+    $("compareBody").querySelectorAll("tr.clickable").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        state.selectedBench = tr.dataset.bid;
+        state.mode = "single";
+        $("benchSelect").value = state.selectedBench;
+        $("chartTabs").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.mode === "single"));
+        renderChart();
+        renderCompareTable();
+        $("chartTitle").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    });
+  }
+
+  function renderTimeline() {
+    const runs = sysRuns(state.system);
+    const html = runs.map((r, i) => {
+      const sys = r.systems[state.system] || {};
+      const ops = Object.keys(sys.medians_ns || {}).length;
+      let stepHtml = `<span class="neutral">baseline</span>`;
+      let moversHtml = `<span class="neutral">—</span>`;
+      if (i > 0) {
+        const cmp = compareRuns(runs[i - 1], r, state.system);
+        const cls = cmp.geomean == null ? "neutral" : cmp.geomean >= 1.05 ? "faster" : cmp.geomean <= 0.95 ? "slower" : "neutral";
+        stepHtml = `<span class="${cls}">${formatSpeedup(cmp.geomean)}</span>`;
+        const wins = cmp.rows.filter((x) => x.status === "faster").sort((a, b) => b.speedup - a.speedup).slice(0, 2);
+        const regs = cmp.rows.filter((x) => x.status === "slower").sort((a, b) => a.speedup - b.speedup).slice(0, 1);
+        const tags = [
+          ...wins.map((w) => `<span class="faster">${esc(w.name)} (${formatSpeedup(w.speedup)})</span>`),
+          ...regs.map((w) => `<span class="slower">${esc(w.name)} (${formatDelta(w.delta)})</span>`),
+        ];
+        const added = cmp.rows.filter((x) => x.status === "new").length;
+        if (added) tags.push(`<span class="new-badge">+${added} new</span>`);
+        moversHtml = tags.length ? tags.join(" · ") : `<span class="neutral">stable</span>`;
+      }
+      const commitLink = r.commit
+        ? `<a href="${REPO_URL}/commit/${esc(r.commit)}" target="_blank" rel="noopener">${esc(runLabel(r))}</a>`
+        : esc(runLabel(r));
+      return `
+        <tr>
+          <td style="font-family:var(--mono);white-space:nowrap;">${commitLink}</td>
+          <td style="font-family:var(--mono);white-space:nowrap;color:var(--muted);">${esc(runDate(r))}</td>
+          <td><div class="commit-subj" title="${esc(r.commit_subject || "")}">${esc(r.commit_subject || r.note || "—")}</div></td>
+          <td><span class="pill">${esc(r.trigger || "ci")}</span></td>
+          <td style="font-size:12px;color:var(--muted);white-space:nowrap;">${esc(sys.cpu || "—")}</td>
+          <td class="num">${ops}</td>
+          <td class="num">${stepHtml}</td>
+          <td style="font-size:12px;">${moversHtml}</td>
+        </tr>
+      `;
+    }).reverse().join("");
+    $("timelineBody").innerHTML = html;
+  }
+
+  function copyMarkdown() {
+    const runs = sysRuns(state.system);
+    if (!runs.length) return;
+    const a = runs[state.fromIdx], b = runs[state.toIdx];
+    const cmp = compareRuns(a, b, state.system);
+    const lines = [
+      `## Repose Performance Trajectory (${state.system})`,
+      ``,
+      `- **Span:** \`${runLabel(a)}\` (${runDate(a)}) → \`${runLabel(b)}\` (${runDate(b)}) across **${runs.length}** run(s)`,
+      `- **Overall speedup (geomean over ${cmp.sharedCount} shared ops):** **${formatSpeedup(cmp.geomean)}**`,
+      `- **Real-time 1 kHz headroom:** ${cmp.rtUnder1ms}/${cmp.rtTotal} ops under 1 ms (${cmp.rtUnder1us} sub-µs)`,
+      ``,
+      `| Benchmark | Baseline | Latest | Speedup | Delta |`,
+      `|---|---:|---:|---:|---:|`,
+      ...cmp.rows.filter((r) => r.speedup != null).sort((x, y) => y.speedup - x.speedup).slice(0, 12)
+        .map((r) => `| \`${r.group} / ${r.name}\` | ${formatNs(r.from)} | ${formatNs(r.to)} | **${formatSpeedup(r.speedup)}** | ${formatDelta(r.delta)} |`),
+    ];
+    navigator.clipboard.writeText(lines.join("\n")).then(() => {
+      const btn = $("copyMdBtn");
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = "Copy Markdown"; }, 1800);
+    });
+  }
+
+  function downloadCsv() {
+    const runs = sysRuns(state.system);
+    const first = {};
+    const rows = [["run_id","generated_at","commit_date","version","tag","commit","commit_subject","system","cpu","group","benchmark","median_ns","speedup_vs_first"]];
+    for (const r of runs) {
+      const sys = r.systems[state.system] || {};
+      for (const [bid, med] of Object.entries(sys.medians_ns || {}).sort()) {
+        const [g, n] = splitId(bid);
+        if (!(bid in first) && med > 0) first[bid] = med;
+        const sp = first[bid] && med > 0 ? (first[bid] / med).toFixed(4) : "";
+        rows.push([r.id, r.generated_at, r.commit_date, r.version, r.tag || "", r.commit, r.commit_subject || "", state.system, sys.cpu || "", g, n, med, sp]);
+      }
+    }
+    const csv = rows.map((row) => row.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n") + "\n";
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `repose-benchmarks-${state.system}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderKpis();
+    renderChart();
+    renderCompareTable();
+    renderTimeline();
+  }
+
+  initControls();
+})();
+</script>
+</body>
+</html>

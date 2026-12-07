@@ -62,6 +62,9 @@ joint controller modes, and RL/VLA policy execution) have
 `components/libs/repose/benches/` and `components/libs/repose_kinematics/benches/`.
 Run them locally with `just bench`. The `CodSpeed` workflow runs them on every PR
 and reports regressions on [CodSpeed](https://app.codspeed.io/ReposeRobotics/repose).
+To inspect historical wall-clock trajectories from `origin/benchmark-data` or
+record controlled local runs, use `just bench-report`, `just bench-record`, or
+`just bench-backfill` (see [docs/benchmarks.md](docs/benchmarks.md)).
 
 ### Releases
 

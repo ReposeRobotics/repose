@@ -36,7 +36,7 @@ crates tagged from `master`) and are tested under `std`, `no_std`, and
 | Crate | Status | Shipped Capabilities |
 |---|---|---|
 | `repose` | Shipped | Umbrella re-exports of runtime crates (`mujoco-sim` feature-gated), `repose::planners` registry (`CuPlannerChoice`, `CuAnyPlanner`), simulator-free library examples (`kinematics`, `collision`, `planning`, `determinism`). |
-| `repose-kinematics` | Shipped | `CuKinematicChain<N>`, forward kinematics, space/body Jacobians, manipulability, damped least-squares IK, singularity/limit-damped differential IK, `CuServoTask<N>`, serial-chain rigid-body `inverse_dynamics` & `gravity_compensation` (`CuChainInertia<N>`), 6-DOF igus ReBeL preset. |
+| `repose-kinematics` | Shipped | `CuKinematicChain<N>`, forward kinematics, space/body Jacobians, manipulability, damped least-squares IK, singularity/limit-damped differential IK, `CuServoTask<N>`, serial-chain rigid-body dynamics over `CuChainInertia<N>` (RNEA `inverse_dynamics` & `gravity_compensation`, CRBA `mass_matrix`, `coriolis_vector` / `coriolis_matrix`, ABA `forward_dynamics`, `inertial_regressor` for parameter identification), 6-DOF igus ReBeL preset. |
 | `repose-collision` | Shipped | Fixed-capacity sphere/capsule `CuRobotCollisionModel<N, M>`, exact signed-distance queries (`check_frames_with_closest`), self/environment/attached-object checks, versioned `CuPlanningScene` (`CuSceneRevision`) with stable object IDs & exclusions, `CuCollisionCheckTask`, `CuCollisionMonitor` (`CuMonitorTransition`). |
 | `repose-robot-description` | Shipped | Startup URDF (`<joint>`, `<link>`, `<inertial>`) and SRDF (groups, named states, link-pair exclusions) import into fixed-size kinematic, collision, and inertial models (`std`). |
 | `repose-motion-planning` | Shipped | Planner-agnostic `CuJointPlanner` trait, anytime `CuJointPlannerTask`, `CuJointDirect`, `CuJointRrtConnect`, `CuJointPrm`, `CuJointAStar`, gradient `CuJointPathOptimizer`, `CuJointStomp`, pose-goal `CuPosePlannerTask`, Cartesian straight-line `CuCartesianPlanTask`, and `CuPathConstraintSet` (orientation & position-region constraints). |
@@ -94,7 +94,8 @@ remaining policy-guardrail item is:
 ### Milestone 3 — Hardware Presets & Servo Hardening
 
 - **Validated physical 6-DOF igus ReBeL preset (Issue #1):** Identify and verify
-  inertial parameters (`CuChainInertia<6>`) and effort-mode `CuEffortGains<6>`
+  inertial parameters (`CuChainInertia<6>`, fitted in-process with
+  `CuKinematicChain::inertial_regressor`) and effort-mode `CuEffortGains<6>`
   on physical hardware.
 - **Production `CuServoTask<N>` hardening:** Enforce latency, allocation,
   singularity, and joint-limit budgets under continuous load once external

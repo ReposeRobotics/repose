@@ -27,6 +27,7 @@ jobs:
           cargo nextest run --workspace --features std
           cargo nextest run --workspace --no-default-features
           cargo test --workspace --doc --features std
+          python3 -m unittest discover -s .github/scripts -v
 
   semver-check:
     if: github.event_name == 'pull_request'

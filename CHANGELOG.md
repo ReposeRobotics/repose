@@ -7,6 +7,30 @@ may be breaking.
 
 ## [Unreleased]
 
+### Added
+
+- Benchmark performance tracking over time (`.github/workflows/benchmarks.yml`,
+  `.github/scripts/bench_history.py`, `bench_stats.py`, `bench_report.py`, and
+  `just bench-report` / `bench-record` / `bench-backfill`): archives every
+  cross-system benchmark run on `master` pushes, `v*` release tags, and weekly
+  schedules into append-only `history.json` + `runs/*.json` on `benchmark-data`
+  (auto-backfilling prior `benchmarks.json` commits while keeping
+  `benchmarks.json` schema-1 compatible for `getrepose.dev/benchmarks`), and
+  publishes a self-contained interactive `report.html` trajectory dashboard,
+  `SUMMARY.md`, and `history.csv`.
+- `repose-kinematics`: full rigid-body dynamics on `CuKinematicChain<N>`, all
+  `no_std` and allocation-free with in-place outputs:
+  `mass_matrix` (composite rigid body algorithm, symmetric `M(q)`),
+  `coriolis_vector` (`C(q, q̇)·q̇`), `coriolis_matrix` (`C(q, q̇)` with
+  `Ṁ − 2C` skew-symmetric), `forward_dynamics` (articulated body algorithm,
+  `O(N)`, with the new `CuForwardDynamicsInput`), and `inertial_regressor`
+  (`Y(q, q̇, q̈)` with `τ = Y·θ`, shaped `[[[f64; 10]; N]; N]`) for fitting
+  inertial parameters from logged motion. `CuLinkInertia::parameters` /
+  `from_parameters` and `CuChainInertia::write_parameters` /
+  `from_parameters` convert to and from the ten standard (origin-referred)
+  parameters per link. All are cross-checked against `inverse_dynamics` to
+  `1e-11` on random 6-DOF, 7-DOF, and mixed revolute/prismatic/fixed chains.
+
 ## [0.10.0] - 2026-11-21
 
 ### Breaking

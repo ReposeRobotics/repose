@@ -4,3 +4,5 @@ Cargo.lock
 logs/
 .DS_Store
 .local/
+__pycache__/
+*.pyc

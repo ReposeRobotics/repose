@@ -1,11 +1,14 @@
 ---
 name: repose-kinematics
 description: >-
-  Forward kinematics, Jacobians, damped-least-squares IK, and differential IK / twist
-  servoing with `repose-kinematics` (`CuKinematicChain<N>`), as library calls and as the
-  `CuForwardKinematicsTask`, `CuInverseKinematicsTask`, and `CuServoTask` Copper tasks.
-  Use when computing a TCP pose, solving IK to a pose, converting a Cartesian twist to
-  joint velocities, or reading `CuIkStatus` / `CuDiffIkStatus`.
+  Forward kinematics, Jacobians, damped-least-squares IK, differential IK / twist
+  servoing, and rigid-body dynamics (inverse/forward dynamics, mass and Coriolis
+  matrices, inertial regressor) with `repose-kinematics` (`CuKinematicChain<N>`), as
+  library calls and as the `CuForwardKinematicsTask`, `CuInverseKinematicsTask`, and
+  `CuServoTask` Copper tasks. Use when computing a TCP pose, solving IK to a pose,
+  converting a Cartesian twist to joint velocities, reading `CuIkStatus` /
+  `CuDiffIkStatus`, computing joint efforts or accelerations, or identifying
+  `CuChainInertia<N>` from logged motion.
 ---
 
 # Repose: kinematics
@@ -91,6 +94,43 @@ singularity), or `VelocityScaled` (all joints scaled down to respect
 velocity-mode controller. `CuDiffIkParams`: `base_damping`,
 `max_singularity_damping`, `singularity_threshold_sq`, `limit_margin`,
 `linear_limit_margin`, `enforce_velocity_limits`.
+
+## Rigid-body dynamics
+
+All take a `CuChainInertia<N>` (per-link mass, centre of mass, and inertia
+tensor about the centre of mass, in the link frame; build it with
+`CuLinkInertia::new` or import it from URDF `<inertial>` via
+`repose-robot-description`) and write in place:
+
+| Method | Output |
+|---|---|
+| `inverse_dynamics(&inertia, &CuInverseDynamicsInput { q, q̇, q̈, gravity }, &mut [CuJointEffort; N])` | `τ` (RNEA) |
+| `gravity_compensation(&inertia, &q, gravity, &mut [CuJointEffort; N])` | `g(q)` |
+| `mass_matrix(&inertia, &q, &mut [[f64; N]; N])` | `M(q)` (CRBA, symmetric) |
+| `coriolis_vector(&inertia, &q, &q̇, &mut [CuJointEffort; N])` | `C(q, q̇)·q̇` |
+| `coriolis_matrix(&inertia, &q, &q̇, &mut [[f64; N]; N])` | `C(q, q̇)`, `Ṁ − 2C` skew-symmetric |
+| `forward_dynamics(&inertia, &CuForwardDynamicsInput { q, q̇, τ, gravity }, &mut [CuJointAcceleration; N])` | `q̈` (ABA, `O(N)`) |
+| `inertial_regressor(&CuInverseDynamicsInput, &mut [[[f64; 10]; N]; N])` | `Y` with `τ_j = Σ_i Σ_k Y[j][i][k]·θ[i][k]` |
+
+```rust
+use repose::kinematics::{standard_gravity, CuForwardDynamicsInput, CuJointAcceleration};
+
+let input = CuForwardDynamicsInput::new(&q, &qd, &efforts, standard_gravity());
+let mut qdd = [CuJointAcceleration::default(); N];
+chain.forward_dynamics(&inertia, &input, &mut qdd)?;   // one simulation step's q̈
+```
+
+- Matrix entries are SI with mixed units (kg·m² revolute–revolute, kg
+  prismatic–prismatic, kg·m across); fixed joints have zero rows/columns
+  and `Fixed` efforts/accelerations.
+- Identification: `θ[i]` is `CuLinkInertia::parameters()` —
+  `[m, m·c_x, m·c_y, m·c_z, I_xx, I_yy, I_zz, I_xy, I_xz, I_yz]` with the
+  tensor about the **link origin**. Stack `Y` and measured efforts over many
+  samples, solve least squares (regularized: the stacked `Y` is
+  rank-deficient), then `CuChainInertia::from_parameters(&θ)`, which rejects
+  physically inconsistent fits.
+- `forward_dynamics` errors when a joint carries no inertia about its axis
+  (e.g. a massless tip link).
 
 ## Copper tasks
 

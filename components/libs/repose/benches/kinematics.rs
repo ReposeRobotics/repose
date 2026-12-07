@@ -1,6 +1,7 @@
 //! Kinematics and rigid-body dynamics hot paths on the 6-DOF igus ReBeL preset:
-//! forward kinematics, Jacobians, inverse kinematics, inverse dynamics, and
-//! gravity compensation.
+//! forward kinematics, Jacobians, inverse kinematics, inverse dynamics, gravity
+//! compensation, mass matrix, Coriolis matrix, forward dynamics, and the
+//! inertial regressor.
 
 use cu_spatial_payloads::Transform3D;
 use cu29::units::si::angle::degree;
@@ -21,6 +22,7 @@ use divan::Bencher;
 use divan::black_box;
 use repose::kinematics::CuChainInertia;
 use repose::kinematics::CuDiffIkParams;
+use repose::kinematics::CuForwardDynamicsInput;
 use repose::kinematics::CuIkParams;
 use repose::kinematics::CuInverseDynamicsInput;
 use repose::kinematics::CuJointAcceleration;
@@ -208,6 +210,90 @@ fn gravity_compensation(bencher: Bencher) {
                 black_box(gravity),
                 black_box(&mut efforts),
             )
+            .unwrap();
+    });
+}
+
+fn rebel_state() -> (
+    [CuJointPosition; 6],
+    [CuJointVelocity; 6],
+    [CuJointAcceleration; 6],
+) {
+    let qd = [0.4, -0.3, 0.5, -0.2, 0.6, -0.4]
+        .map(|v| CuJointVelocity::Revolute(AngularVelocity::new::<radian_per_second>(v)));
+    let qdd = [1.2, -0.8, 1.5, -0.5, 2.0, -1.0].map(|a| {
+        CuJointAcceleration::Revolute(AngularAcceleration::new::<radian_per_second_squared>(a))
+    });
+    (deg(START), qd, qdd)
+}
+
+#[divan::bench]
+fn mass_matrix(bencher: Bencher) {
+    let chain = igus_rebel_chain();
+    let inertia = rebel_inertia();
+    let (q, _, _) = rebel_state();
+    let mut mass = [[0.0; 6]; 6];
+    bencher.bench_local(|| {
+        chain
+            .mass_matrix(black_box(&inertia), black_box(&q), black_box(&mut mass))
+            .unwrap();
+    });
+}
+
+#[divan::bench]
+fn coriolis_matrix(bencher: Bencher) {
+    let chain = igus_rebel_chain();
+    let inertia = rebel_inertia();
+    let (q, qd, _) = rebel_state();
+    let mut coriolis = [[0.0; 6]; 6];
+    bencher.bench_local(|| {
+        chain
+            .coriolis_matrix(
+                black_box(&inertia),
+                black_box(&q),
+                black_box(&qd),
+                black_box(&mut coriolis),
+            )
+            .unwrap();
+    });
+}
+
+#[divan::bench]
+fn forward_dynamics(bencher: Bencher) {
+    let chain = igus_rebel_chain();
+    let inertia = rebel_inertia();
+    let (q, qd, _) = rebel_state();
+    let efforts = [2.0, -15.0, -6.0, 0.5, -0.8, 0.1].map(|t| CuJointEffort::from_position(q[0], t));
+    let gravity = standard_gravity();
+    let mut qdd = [CuJointAcceleration::default(); 6];
+    bencher.bench_local(|| {
+        let input = CuForwardDynamicsInput::new(
+            black_box(&q),
+            black_box(&qd),
+            black_box(&efforts),
+            black_box(gravity),
+        );
+        chain
+            .forward_dynamics(black_box(&inertia), &input, black_box(&mut qdd))
+            .unwrap();
+    });
+}
+
+#[divan::bench]
+fn inertial_regressor(bencher: Bencher) {
+    let chain = igus_rebel_chain();
+    let (q, qd, qdd) = rebel_state();
+    let gravity = standard_gravity();
+    let mut regressor = [[[0.0; 10]; 6]; 6];
+    bencher.bench_local(|| {
+        let input = CuInverseDynamicsInput::new(
+            black_box(&q),
+            black_box(&qd),
+            black_box(&qdd),
+            black_box(gravity),
+        );
+        chain
+            .inertial_regressor(&input, black_box(&mut regressor))
             .unwrap();
     });
 }

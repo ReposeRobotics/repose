@@ -17,6 +17,7 @@ pub use chain::CuJointSpec;
 pub use chain::CuJointType;
 pub use chain::CuKinematicChain;
 pub use dynamics::CuChainInertia;
+pub use dynamics::CuForwardDynamicsInput;
 pub use dynamics::CuInverseDynamicsInput;
 pub use dynamics::CuLinkInertia;
 pub use dynamics::standard_gravity;

@@ -2,6 +2,8 @@
 
 use super::CuChainInertia;
 use super::CuInverseDynamicsInput;
+use super::spatial::acceleration_matches;
+use super::spatial::velocity_matches;
 use crate::chain::CuJointType;
 use crate::chain::CuKinematicChain;
 use crate::joint::CuJointAcceleration;
@@ -270,28 +272,6 @@ impl<const N: usize> CuKinematicChain<N> {
         let input = CuInverseDynamicsInput::new(positions, &velocities, &accelerations, gravity);
         self.inverse_dynamics(inertia, &input, out_efforts)
     }
-}
-
-fn velocity_matches(position: CuJointPosition, velocity: CuJointVelocity) -> bool {
-    matches!(
-        (position, velocity),
-        (CuJointPosition::Revolute(_), CuJointVelocity::Revolute(_))
-            | (CuJointPosition::Prismatic(_), CuJointVelocity::Prismatic(_))
-            | (CuJointPosition::Fixed, CuJointVelocity::Fixed)
-    )
-}
-
-fn acceleration_matches(position: CuJointPosition, acceleration: CuJointAcceleration) -> bool {
-    matches!(
-        (position, acceleration),
-        (
-            CuJointPosition::Revolute(_),
-            CuJointAcceleration::Revolute(_)
-        ) | (
-            CuJointPosition::Prismatic(_),
-            CuJointAcceleration::Prismatic(_)
-        ) | (CuJointPosition::Fixed, CuJointAcceleration::Fixed)
-    )
 }
 
 fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {

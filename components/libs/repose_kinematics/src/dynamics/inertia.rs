@@ -112,6 +112,72 @@ impl CuLinkInertia {
         }
         Ok(())
     }
+
+    /// The ten standard inertial parameters, linear in the dynamics.
+    ///
+    /// Ordered `[m, m·c_x, m·c_y, m·c_z, I_xx, I_yy, I_zz, I_xy, I_xz, I_yz]`
+    /// in SI units (kg, kg·m, kg·m²): the mass, the first moment of mass, and
+    /// the inertia tensor about the **link frame origin** (not the centre of
+    /// mass), all in the link frame. The tensor entries are matrix entries, in
+    /// the same sign convention as [`Self::inertia`]. Joint efforts are linear
+    /// in these values, which is what
+    /// [`CuKinematicChain::inertial_regressor`](crate::CuKinematicChain::inertial_regressor)
+    /// exploits; [`Self::from_parameters`] converts back.
+    pub fn parameters(&self) -> [f64; 10] {
+        let m = self.mass.get::<kilogram>();
+        let [cx, cy, cz] = self.center_of_mass.map(|c| c.get::<meter>());
+        let [xx, yy, zz, xy, xz, yz] = self.inertia.map(|v| v.get::<kilogram_square_meter>());
+        // Parallel-axis shift from the centre of mass to the link origin.
+        [
+            m,
+            m * cx,
+            m * cy,
+            m * cz,
+            xx + m * (cy * cy + cz * cz),
+            yy + m * (cx * cx + cz * cz),
+            zz + m * (cx * cx + cy * cy),
+            xy - m * cx * cy,
+            xz - m * cx * cz,
+            yz - m * cy * cz,
+        ]
+    }
+
+    /// Recovers link inertial parameters from the ten standard parameters of
+    /// [`Self::parameters`], validating the result.
+    ///
+    /// Identified parameter sets are often not physically consistent; those
+    /// are rejected here (negative mass, first moment without mass, inertia
+    /// violating the triangle inequalities about the centre of mass).
+    pub fn from_parameters(parameters: [f64; 10]) -> CuResult<Self> {
+        if parameters.iter().any(|v| !v.is_finite()) {
+            return Err(CuError::from("Inertial parameters must be finite"));
+        }
+        let [m, hx, hy, hz, ixx, iyy, izz, ixy, ixz, iyz] = parameters;
+        let com = if m == 0.0 {
+            if hx != 0.0 || hy != 0.0 || hz != 0.0 {
+                return Err(CuError::from(
+                    "A massless link must have a zero first moment of mass",
+                ));
+            }
+            [0.0; 3]
+        } else {
+            [hx / m, hy / m, hz / m]
+        };
+        let [cx, cy, cz] = com;
+        Self::new(
+            Mass::new::<kilogram>(m),
+            com.map(Length::new::<meter>),
+            [
+                ixx - m * (cy * cy + cz * cz),
+                iyy - m * (cx * cx + cz * cz),
+                izz - m * (cx * cx + cy * cy),
+                ixy + m * cx * cy,
+                ixz + m * cx * cz,
+                iyz + m * cy * cz,
+            ]
+            .map(MomentOfInertia::new::<kilogram_square_meter>),
+        )
+    }
 }
 
 /// Compile-time sized inertial parameters of an $N$-DOF serial chain.
@@ -172,5 +238,34 @@ impl<const N: usize> CuChainInertia<N> {
     /// Borrows the per-link inertial parameters.
     pub const fn links(&self) -> &[CuLinkInertia; N] {
         &self.links
+    }
+
+    /// Writes every link's standard parameters ([`CuLinkInertia::parameters`]) in place.
+    ///
+    /// Row `i` is link `i`. Together with
+    /// [`CuKinematicChain::inertial_regressor`](crate::CuKinematicChain::inertial_regressor)
+    /// this gives `τ_j = Σ_i Σ_k Y[j][i][k] · θ[i][k]`.
+    pub fn write_parameters(&self, out_parameters: &mut [[f64; 10]; N]) {
+        let mut i = 0;
+        while i < N {
+            out_parameters[i] = self.links[i].parameters();
+            i += 1;
+        }
+    }
+
+    /// Builds chain inertial parameters from per-link standard parameters,
+    /// for example a least-squares fit against
+    /// [`CuKinematicChain::inertial_regressor`](crate::CuKinematicChain::inertial_regressor).
+    ///
+    /// Every link goes through [`CuLinkInertia::from_parameters`], so
+    /// physically inconsistent fits are rejected.
+    pub fn from_parameters(parameters: &[[f64; 10]; N]) -> CuResult<Self> {
+        let mut links = [CuLinkInertia::default(); N];
+        let mut i = 0;
+        while i < N {
+            links[i] = CuLinkInertia::from_parameters(parameters[i])?;
+            i += 1;
+        }
+        Ok(Self { links })
     }
 }

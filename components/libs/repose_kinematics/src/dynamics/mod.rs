@@ -1,12 +1,19 @@
-//! Rigid-body dynamics for serial chains: inertial parameters, inverse dynamics, and gravity compensation.
+//! Rigid-body dynamics for serial chains: inertial parameters, inverse and
+//! forward dynamics, the mass and Coriolis matrices, and the inertial regressor.
 //!
 //! [`CuChainInertia`] holds the per-link mass, centre of mass, and rotational
-//! inertia of an `N`-DOF chain.
-//! [`CuKinematicChain::inverse_dynamics`](crate::CuKinematicChain::inverse_dynamics)
-//! runs the recursive Newton-Euler algorithm over those parameters, and
-//! [`CuKinematicChain::gravity_compensation`](crate::CuKinematicChain::gravity_compensation)
-//! is the same recursion with zero velocity and acceleration. Both write into
-//! caller-provided storage and allocate nothing.
+//! inertia of an `N`-DOF chain. Over those parameters
+//! [`CuKinematicChain`](crate::CuKinematicChain) provides:
+//!
+//! - `inverse_dynamics` (recursive Newton-Euler) and `gravity_compensation`;
+//! - `mass_matrix` (composite rigid body algorithm, `M(q)`);
+//! - `coriolis_vector` (`C(q, q̇)·q̇`) and `coriolis_matrix` (`C(q, q̇)` with
+//!   `Ṁ − 2C` skew-symmetric);
+//! - `forward_dynamics` (articulated body algorithm, `O(N)`);
+//! - `inertial_regressor` (`Y(q, q̇, q̈)` with `τ = Y·θ`), for identifying
+//!   [`CuChainInertia`] from logged motion.
+//!
+//! All of them write into caller-provided storage and allocate nothing.
 //!
 //! Link frame `i` is the frame after joint `i`'s motion transform: the same
 //! frame [`CuKinematicChain::forward_frames`](crate::CuKinematicChain::forward_frames)
@@ -16,11 +23,18 @@
 //! ([`CuJointEffort::Fixed`](crate::CuJointEffort::Fixed)); prismatic joints
 //! produce forces, revolute joints torques.
 
+mod aba;
+mod crba;
 mod inertia;
+mod regressor;
 mod rnea;
+mod spatial;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_rigid_body;
 
+pub use aba::CuForwardDynamicsInput;
 pub use inertia::CuChainInertia;
 pub use inertia::CuLinkInertia;
 

@@ -5,32 +5,166 @@ on:
     branches: [master]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
-  pr-check:
+  # Classify PR changes so docs-only or script-only PRs skip heavy Rust builds
+  # without leaving the required `pr-check` status pending.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+      scripts: ${{ steps.detect.outputs.scripts }}
+      semver: ${{ steps.detect.outputs.semver }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "scripts=true" >> "$GITHUB_OUTPUT"
+            echo "semver=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! files="$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD 2>/dev/null)" || [ -z "$files" ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "scripts=true" >> "$GITHUB_OUTPUT"
+            echo "semver=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          rust=false
+          scripts=false
+          semver=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              CHANGELOG.md)
+                semver=true
+                ;;
+              .github/scripts/*)
+                scripts=true
+                ;;
+              docs/*|skills/*|.agents/*|action/*|README.md|ROADMAP.md|CONTRIBUTING.md|AGENTS.md|CLAUDE.md|License.md|.github/copilot-instructions.md|.github/workflows/ai-review.yml|.github/workflows/release.yml|.github/workflows/cflite_*.yml|.github/workflows/benchmarks.yml|.github/workflows/codspeed.yml)
+                ;;
+              *)
+                rust=true
+                scripts=true
+                semver=true
+                ;;
+            esac
+          done <<< "$files"
+
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "scripts=$scripts" >> "$GITHUB_OUTPUT"
+          echo "semver=$semver" >> "$GITHUB_OUTPUT"
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@nextest
-      - name: Run PR gate
+      - name: Generate lockfile for cache key
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lint
+      - name: Check formatting and clippy
         run: |
-          export PATH="$HOME/.cargo/bin:$PATH"
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --features std -- --deny warnings
           cargo clippy --workspace --lib --no-default-features -- --deny warnings
+
+  test-std:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile for cache key
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-std
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@nextest
+      - name: Run std unit tests and doctests
+        run: |
           cargo nextest run --workspace --features std
-          cargo nextest run --workspace --no-default-features
           cargo test --workspace --doc --features std
-          python3 -m unittest discover -s .github/scripts -v
+
+  test-nostd:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile for cache key
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-nostd
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@nextest
+      - name: Run no_std unit tests
+        run: cargo nextest run --workspace --no-default-features
+
+  # Required status check in branch protection; aggregates lint + std/no_std tests
+  # and runs the fast Python CI script tests.
+  pr-check:
+    needs: [changes, lint, test-std, test-nostd]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify required checks
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUST_CHANGED: ${{ needs.changes.outputs.rust }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          TEST_STD_RESULT: ${{ needs.test-std.result }}
+          TEST_NOSTD_RESULT: ${{ needs.test-nostd.result }}
+        run: |
+          set -euo pipefail
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "changes job did not succeed ($CHANGES_RESULT)"
+            exit 1
+          fi
+          expected="skipped"
+          if [ "$RUST_CHANGED" = "true" ]; then
+            expected="success"
+          fi
+          for res in "$LINT_RESULT" "$TEST_STD_RESULT" "$TEST_NOSTD_RESULT"; do
+            if [ "$res" != "$expected" ]; then
+              echo "Required PR check expected $expected, got $res"
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs.scripts == 'true'
+      - name: Run CI script unit tests
+        if: needs.changes.outputs.scripts == 'true'
+        run: python3 -m unittest discover -s .github/scripts -v
 
   semver-check:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.semver == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,14 +172,24 @@ jobs:
           fetch-depth: 0 # needs the release tags as baseline
       # Breaks are allowed when CHANGELOG.md lists them under Unreleased (see justfile).
       - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile for cache key
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: semver-check
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-semver-checks,just
       - name: Check SemVer against the latest release tag
         run: just semver-check
+      - name: Prune scratch semver-checks artifacts before caching
+        if: always()
+        run: rm -rf target/semver-checks target/doc
 
   # Every scenario must print the same hashes in separate processes (see `just determinism`).
   determinism:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -54,6 +198,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile for cache key
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: repose-examples
       - uses: taiki-e/install-action@v2
         with:
           tool: just
@@ -62,10 +211,18 @@ jobs:
 
   # The simulator-free library examples must run (see `just examples`).
   examples:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile for cache key
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: repose-examples
+          save-if: false
       - uses: taiki-e/install-action@v2
         with:
           tool: just
@@ -74,12 +231,19 @@ jobs:
 
   # Library crates must build with no operating system (see `just bare-metal`).
   bare-metal:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-unknown-none, thumbv7em-none-eabihf
+      - name: Generate lockfile for cache key
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: bare-metal
       - uses: taiki-e/install-action@v2
         with:
           tool: just

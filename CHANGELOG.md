@@ -31,6 +31,23 @@ may be breaking.
   parameters per link. All are cross-checked against `inverse_dynamics` to
   `1e-11` on random 6-DOF, 7-DOF, and mixed revolute/prismatic/fixed chains.
 
+### Changed
+
+- CI/CD & local `justfile` speedup:
+  - `just semver-check` now exports a shared absolute `CARGO_TARGET_DIR` so
+    `cargo-semver-checks` builds external dependencies once instead of twice
+    per workspace crate (cutting `semver-check` from 16–23 min to ~1–2 min
+    cold / ~35–50 s warm).
+  - `just determinism` runs all separate OS processes in parallel and checks
+    every exit status before diffing against run 1; `just bare-metal` builds
+    `aarch64-unknown-none` and `thumbv7em-none-eabihf` in one multi-target
+    `cargo build` invocation.
+  - `.github/workflows/ci.yml`, `codspeed.yml`, and `benchmarks.yml` add
+    `Swatinem/rust-cache@v2` with per-run lockfile resolution, PR concurrency
+    cancellation, docs/script-only change filtering (preserving the required
+    `pr-check` gate), parallel `lint` / `test-std` / `test-nostd` jobs, and
+    fast registry-based Windows CPU detection in wall-clock benchmarks.
+
 ## [0.10.0] - 2026-11-21
 
 ### Breaking

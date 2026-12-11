@@ -15,6 +15,25 @@ on:
   push:
     branches: [master]
     tags: ["v*"]
+    # Note: GitHub Actions does not apply `paths-ignore` to tag pushes, so v* releases always run.
+    paths-ignore:
+      - 'docs/**'
+      - 'skills/**'
+      - '.agents/**'
+      - 'action/**'
+      - 'README.md'
+      - 'ROADMAP.md'
+      - 'CONTRIBUTING.md'
+      - 'CHANGELOG.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'License.md'
+      - '.github/copilot-instructions.md'
+      - '.github/workflows/ai-review.yml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/cflite_*.yml'
+      - '.github/workflows/codspeed.yml'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
     inputs:
       note:
@@ -50,6 +69,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile for cache key
+        shell: bash
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: bench-${{ matrix.label }}
       - name: System info
         shell: bash
         run: |
@@ -62,7 +87,12 @@ jobs:
                 cpu=$(grep -m1 "model name" /proc/cpuinfo 2>/dev/null | cut -d: -f2- || true)
               fi
               ;;
-            Windows) cpu=$(powershell -NoProfile -Command "(Get-CimInstance Win32_Processor | Select-Object -First 1).Name" 2>/dev/null || true) ;;
+            Windows)
+              cpu=$(MSYS_NO_PATHCONV=1 reg.exe query "HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0" /v ProcessorNameString 2>/dev/null | awk -F'REG_SZ' 'NF>1 {gsub(/^[ \t\r]+|[ \t\r]+$/, "", $2); print $2; exit}' || true)
+              if [ -z "$cpu" ]; then
+                cpu=$(powershell -NoProfile -Command "(Get-CimInstance Win32_Processor | Select-Object -First 1).Name" 2>/dev/null || true)
+              fi
+              ;;
           esac
           {
             echo "label: ${{ matrix.label }}"

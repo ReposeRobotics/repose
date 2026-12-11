@@ -53,11 +53,6 @@ may be breaking.
     `pr-check` gate), parallel `lint` / `test-std` / `test-nostd` jobs, and
     fast registry-based Windows CPU detection in wall-clock benchmarks.
 
-### Fixed
-
-- Trajectory mux tests build against Copper 1.4 (`ComponentConfig::set`
-  instead of the now-private tuple field).
-
 ## [0.10.0] - 2026-11-21
 
 ### Breaking

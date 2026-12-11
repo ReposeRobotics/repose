@@ -3,9 +3,51 @@ name: CodSpeed
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - 'docs/**'
+      - 'skills/**'
+      - '.agents/**'
+      - 'action/**'
+      - 'README.md'
+      - 'ROADMAP.md'
+      - 'CONTRIBUTING.md'
+      - 'CHANGELOG.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'License.md'
+      - '.github/copilot-instructions.md'
+      - '.github/scripts/**'
+      - '.github/workflows/ai-review.yml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/cflite_*.yml'
+      - '.github/workflows/benchmarks.yml'
+      - '.github/workflows/ci.yml'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - 'skills/**'
+      - '.agents/**'
+      - 'action/**'
+      - 'README.md'
+      - 'ROADMAP.md'
+      - 'CONTRIBUTING.md'
+      - 'CHANGELOG.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'License.md'
+      - '.github/copilot-instructions.md'
+      - '.github/scripts/**'
+      - '.github/workflows/ai-review.yml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/cflite_*.yml'
+      - '.github/workflows/benchmarks.yml'
+      - '.github/workflows/ci.yml'
   # Lets CodSpeed trigger backtest runs to build initial performance data.
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -18,6 +60,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile for cache key
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: codspeed
       - name: Install cargo-codspeed
         uses: taiki-e/install-action@v2
         with:
@@ -29,3 +76,6 @@ jobs:
         with:
           mode: simulation
           run: cargo codspeed run -p repose -p repose-kinematics
+      - name: Prune compiled benchmark binaries before caching
+        if: always()
+        run: rm -rf target/codspeed

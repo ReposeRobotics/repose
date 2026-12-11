@@ -619,12 +619,12 @@ fn audited_mux_process_emits_matching_tov_and_constant_freezable() {
 
     // Check RON config construction and validation.
     let mut cfg = ComponentConfig::default();
-    cfg.0.insert("blend_time".into(), 0.1.into());
+    cfg.set("blend_time", 0.1);
     let configured = CuAuditedSetpointMuxTask::<2>::new(Some(&cfg), ()).unwrap();
     assert_eq!(configured.params().blend_time.get::<second>(), 0.1);
 
     let mut bad_cfg = ComponentConfig::default();
-    bad_cfg.0.insert("blend_time".into(), (-0.1).into());
+    bad_cfg.set("blend_time", -0.1);
     assert!(CuAuditedSetpointMuxTask::<2>::new(Some(&bad_cfg), ()).is_err());
 
     // Classical running cycle: Tov comes from input.0.

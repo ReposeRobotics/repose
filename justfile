@@ -29,16 +29,34 @@ determinism runs="5":
     #!/usr/bin/env bash
     set -euo pipefail
     cargo build -q -p repose --example determinism --features std
-    bin="target/debug/examples/determinism"
-    reference="$("$bin")"
-    echo "$reference"
-    for i in $(seq 2 {{runs}}); do
-        if ! diff <(echo "$reference") <("$bin"); then
+    bin="${CARGO_TARGET_DIR:-target}/debug/examples/determinism"
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    pids=()
+    i=1
+    while [ "$i" -le "{{runs}}" ]; do
+        "$bin" > "$tmp/run-$i" &
+        pids+=($!)
+        i=$((i + 1))
+    done
+    i=1
+    while [ "$i" -le "{{runs}}" ]; do
+        if ! wait "${pids[$((i - 1))]}"; then
+            echo "determinism: run $i exited with an error"
+            exit 1
+        fi
+        i=$((i + 1))
+    done
+    cat "$tmp/run-1"
+    i=2
+    while [ "$i" -le "{{runs}}" ]; do
+        if ! diff "$tmp/run-1" "$tmp/run-$i"; then
             echo "determinism: run $i differs from run 1"
             exit 1
         fi
+        i=$((i + 1))
     done
-    echo "determinism: {{runs}} runs, $(echo "$reference" | wc -l | tr -d ' ') scenarios, identical"
+    echo "determinism: {{runs}} runs, $(wc -l < "$tmp/run-1" | tr -d ' ') scenarios, identical"
 
 # Run the simulator-free library examples; each fails if its checks do not hold.
 examples:
@@ -49,8 +67,7 @@ examples:
 # Build every library crate except the simulator for bare-metal targets (no OS, `core` + `alloc` only):
 # 64-bit Arm and Cortex-M. Guards the `no_std` surface that a qualified toolchain (Ferrocene) would build.
 bare-metal:
-    cargo build --workspace --lib --no-default-features --exclude repose-mujoco-sim --exclude repose-policy-rl --exclude repose-incident --target aarch64-unknown-none
-    cargo build --workspace --lib --no-default-features --exclude repose-mujoco-sim --exclude repose-policy-rl --exclude repose-incident --target thumbv7em-none-eabihf
+    cargo build --workspace --lib --no-default-features --exclude repose-mujoco-sim --exclude repose-policy-rl --exclude repose-incident --target aarch64-unknown-none --target thumbv7em-none-eabihf
 
 # Run the divan benchmarks (kinematics, dynamics, collision, planning, trajectory, controller, policy-rl, safety); CI runs them under CodSpeed.
 bench:
@@ -162,7 +179,14 @@ semver-check baseline=`git describe --tags --abbrev=0 --match 'v*'`:
         fi
     done
     if [ ${#args[@]} -eq 0 ]; then exit 0; fi
-    # One invocation so the baseline is checked out and built once for all crates.
+    # Share one target directory across all per-crate placeholder builds so external
+    # dependencies compile once instead of twice per crate (current + baseline).
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+    case "$CARGO_TARGET_DIR" in
+        /*) ;;
+        *) export CARGO_TARGET_DIR="$PWD/$CARGO_TARGET_DIR" ;;
+    esac
+    # One invocation so the baseline is checked out once and shares the target cache.
     cargo semver-checks check-release "${args[@]}" --baseline-rev "{{baseline}}" ${release_type:+--release-type "$release_type"}
 
 # Bump the shared workspace version and commit, on a release branch (needs cargo-release; see docs/versioning.md).

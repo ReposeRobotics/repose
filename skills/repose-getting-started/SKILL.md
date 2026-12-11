@@ -12,6 +12,19 @@ description: >-
 
 # Repose: getting started
 
+For a first simulated app (Linux or macOS, Rust 1.98+, Python 3 with venv and pip):
+
+```sh
+cargo install cargo-generate --locked
+git clone https://github.com/ReposeRobotics/repose.git
+cargo install --path repose/tools/repose-cli
+repose new my_robot   # run outside the Repose workspace
+cd my_robot
+cargo run
+```
+
+The template comes from `ReposeRobotics/repose-bridges`; the default `so_arm` profile's Cargo runner (`sim/run.py`) installs MuJoCo into `.venv` and starts and stops the simulator. Edit `src/program.rs` first. `--robot ur5e` / `--robot igus_rebel` target hardware.
+
 Repose is a manipulation stack for robot arms built on
 [copper-rs](https://github.com/copper-project/copper-rs) (`cu29`): kinematics,
 collision checking, motion planning, trajectory timing, control, and RL policy

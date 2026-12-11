@@ -9,6 +9,11 @@ may be breaking.
 
 ### Added
 
+- `repose new <name> [--robot so_arm|ur5e|igus_rebel]` (`tools/repose-cli`,
+  install with `cargo install --path tools/repose-cli`) creates a robot app from
+  the separate repose-bridges template. The default simulated SO-ARM100 runs with
+  a plain `cargo run`.
+
 - Benchmark performance tracking over time (`.github/workflows/benchmarks.yml`,
   `.github/scripts/bench_history.py`, `bench_stats.py`, `bench_report.py`, and
   `just bench-report` / `bench-record` / `bench-backfill`): archives every

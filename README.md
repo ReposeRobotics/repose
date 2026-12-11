@@ -154,20 +154,36 @@ trajectory: 423 points, duration 4.216 s
 capacities in these calls. Run `just` in the repository root to list the
 development tasks.
 
-### Generate a robot app
+### Create your first robot app
+
+You need Rust 1.98+ (Copper 1.4), Git, and Python 3 with `venv` and pip on
+Linux or macOS. Install the `repose` command once from this checkout:
 
 ```sh
-cargo install cargo-generate
-cargo generate gh:ReposeRobotics/repose-bridges templates/robot-app --name my_robot
+cargo install cargo-generate --locked
+cargo install --path tools/repose-cli
+```
+
+From a directory outside the Repose workspace:
+
+```sh
+repose new my_robot
 cd my_robot
 cargo run
 ```
 
-The template supports the igus ReBeL and a Universal Robots UR5e, selected in
-`robot.ron`, and can run against the URSim simulator without hardware. See
-[installation](https://getrepose.dev/get-started/installation) and
-[URSim](https://getrepose.dev/get-started/ursim) for details. Note that
-`cargo run` moves the selected robot.
+`repose new` pulls the robot-app template from
+[repose-bridges](https://github.com/ReposeRobotics/repose-bridges), which keeps
+the hardware bridges separate from this repository. The default profile is a
+simulated SO-ARM100: the first `cargo run` builds the app and installs MuJoCo
+into `.venv`, then Cargo starts the simulator, runs the program, and stops the
+simulator on exit. Look for `Release -> Finished`. Use `cargo run -- --viewer`
+to watch the arm on a desktop.
+
+Edit **`src/program.rs`** first: change `Wait(1.0)` to `Wait(2.0)` and
+`cargo run` again. For real robots, use `repose new my_robot --robot ur5e` or
+`--robot igus_rebel`; these profiles move hardware (see the
+[URSim guide](https://getrepose.dev/get-started/ursim) to simulate a UR5e).
 
 ### Full pipeline: Copper RON and simulation
 

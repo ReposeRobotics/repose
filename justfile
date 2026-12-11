@@ -4,13 +4,16 @@ default: pr-check
 # Full local verification gate matching copper-rs workflow.
 pr-check: fmt lint test semver-check
 
-# Format all Rust sources in the workspace.
+# Format all Rust sources in the workspace and the standalone `repose` CLI.
 fmt:
     cargo fmt --all
+    cargo fmt --manifest-path tools/repose-cli/Cargo.toml
 
 # Check formatting and run clippy with warnings denied on both std and no_std surfaces.
 lint:
     cargo fmt --all -- --check
+    cargo fmt --manifest-path tools/repose-cli/Cargo.toml -- --check
+    cargo clippy --manifest-path tools/repose-cli/Cargo.toml --locked -- --deny warnings
     cargo clippy --workspace --all-targets --features std -- --deny warnings
     cargo clippy --workspace --lib --no-default-features -- --deny warnings
     cargo clippy --workspace --all-targets --features std,cu29/reflect -- --deny warnings

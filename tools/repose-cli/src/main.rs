@@ -41,6 +41,10 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             };
         }
+        Some("new") if args[1..].iter().any(|a| a == "-h" || a == "--help") => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
         Some("new") => parse_new(&args[1..]).and_then(|args| create(&args)),
         Some(other) => Err(io::Error::other(format!(
             "unknown command `{other}`\n\n{USAGE}"
@@ -72,7 +76,6 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
                     branch.clone_from(value);
                 }
             }
-            "-h" | "--help" => return Err(io::Error::other(USAGE)),
             flag if flag.starts_with('-') => {
                 return Err(io::Error::other(format!(
                     "unknown option `{flag}`\n\n{USAGE}"
@@ -89,15 +92,17 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
             ROBOTS.join(", ")
         )));
     }
-    let valid_name = name.starts_with(|c: char| c.is_ascii_alphabetic())
+    // Lowercase only: cargo-generate would otherwise rename the directory
+    // (`myRobot` -> `my-robot`) and the printed `cd` would be wrong.
+    let valid_name = name.starts_with(|c: char| c.is_ascii_lowercase())
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
         // The template already ships a `to_rrd` binary.
         && name != "to_rrd";
     if !valid_name {
         return Err(io::Error::other(
-            "use a project name like my_robot (letters, digits, `_` or `-`)",
+            "use a project name like my_robot (lowercase letters, digits, `_` or `-`)",
         ));
     }
     Ok(NewArgs {
@@ -133,6 +138,8 @@ fn create(args: &NewArgs) -> io::Result<()> {
         &args.branch,
         "--name",
         &args.name,
+        // Keep the directory exactly as validated above.
+        "--force",
         "--define",
         &format!("robot={}", args.robot),
     ]);

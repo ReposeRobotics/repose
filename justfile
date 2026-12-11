@@ -13,7 +13,7 @@ fmt:
 lint:
     cargo fmt --all -- --check
     cargo fmt --manifest-path tools/repose-cli/Cargo.toml -- --check
-    cargo clippy --manifest-path tools/repose-cli/Cargo.toml --locked -- --deny warnings
+    cargo clippy --manifest-path tools/repose-cli/Cargo.toml -- --deny warnings
     cargo clippy --workspace --all-targets --features std -- --deny warnings
     cargo clippy --workspace --lib --no-default-features -- --deny warnings
     cargo clippy --workspace --all-targets --features std,cu29/reflect -- --deny warnings

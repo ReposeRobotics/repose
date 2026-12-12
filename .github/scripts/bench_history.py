@@ -371,9 +371,13 @@ def save_history(path: Path, history: dict[str, Any]) -> None:
 
 
 def run_divan_local(repo_dir: Path) -> str:
-    """Execute `cargo bench -p repose` and return combined stdout+stderr."""
+    """Run library and policy benchmarks and return combined stdout+stderr."""
+    command = ["cargo", "bench", "-p", "repose"]
+    # Historical checkouts kept this benchmark in the umbrella crate.
+    if (repo_dir / "components/tasks/repose_policy_rl/benches/policy_rl.rs").is_file():
+        command.extend(["-p", "repose-policy-rl"])
     proc = subprocess.run(
-        ["cargo", "bench", "-p", "repose"],
+        command,
         cwd=str(repo_dir),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -478,7 +482,7 @@ def _cmd_record_local(args: argparse.Namespace) -> int:
     if args.divan:
         divan_text = Path(args.divan).read_text(encoding="utf-8")
     else:
-        print("Running `cargo bench -p repose`...", file=sys.stderr)
+        print("Running `cargo bench -p repose -p repose-policy-rl`...", file=sys.stderr)
         divan_text = run_divan_local(repo_dir)
 
     snapshot = build_local_snapshot(divan_text, repo_dir=repo_dir, label=args.label)

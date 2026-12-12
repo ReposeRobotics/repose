@@ -40,6 +40,8 @@ may be breaking.
 
 ### Changed
 
+- The library examples skip ONNX compilation. Run the policy benchmark with
+  `cargo bench -p repose-policy-rl --bench policy_rl` or use `just bench` for all suites.
 - CI/CD & local `justfile` speedup:
   - `just semver-check` now exports a shared absolute `CARGO_TARGET_DIR` so
     `cargo-semver-checks` builds external dependencies once instead of twice

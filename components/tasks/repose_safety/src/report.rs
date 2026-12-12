@@ -39,6 +39,12 @@ pub enum CuSafetyVerdict {
     HeldMissingScene,
     /// Scene or exclusions failed validation against the robot model.
     HeldInvalidScene,
+    /// Measured robot state reports `EmergencyStop` or `Fault(code)`; the shield
+    /// emits a non-motion `Idle` setpoint and re-anchors on measured state after recovery.
+    HeldRobotFault,
+    /// An earlier violation latched the hold (`hold_release` is `on_idle` or
+    /// `manual`); the witness is the one recorded when the latch engaged.
+    HeldLatched,
 }
 
 impl CuSafetyVerdict {
@@ -80,9 +86,81 @@ pub enum CuSafetyWitness {
     WorkspaceAxis { axis: u8, upper: bool },
     /// Offending joint index (`0..N`).
     Joint { index: u16 },
+    /// Measured robot state reports an active emergency stop.
+    EmergencyStop,
+    /// Measured robot state reports a device-specific fault code.
+    RobotFault { code: u32 },
 }
 
 impl CuSafetyWitness {
+    /// Fixed-width snapshot encoding (`tag, a, b`) so `Freezable` keyframes keep a
+    /// constant size regardless of the variant.
+    pub(crate) const fn to_fixed(self) -> [u8; 9] {
+        let (tag, a, b): (u8, u32, u32) = match self {
+            Self::None => (0, 0, 0),
+            Self::SelfCollision { shape_a, shape_b } => (1, shape_a as u32, shape_b as u32),
+            Self::Environment {
+                robot_shape,
+                obstacle_index,
+            } => (2, robot_shape as u32, obstacle_index as u32),
+            Self::AttachedSelf {
+                attached_index,
+                robot_shape,
+            } => (3, attached_index as u32, robot_shape as u32),
+            Self::AttachedAttached {
+                attached_a,
+                attached_b,
+            } => (4, attached_a as u32, attached_b as u32),
+            Self::AttachedEnvironment {
+                attached_index,
+                obstacle_index,
+            } => (5, attached_index as u32, obstacle_index as u32),
+            Self::WorkspaceAxis { axis, upper } => (6, axis as u32, upper as u32),
+            Self::Joint { index } => (7, index as u32, 0),
+            Self::EmergencyStop => (8, 0, 0),
+            Self::RobotFault { code } => (9, code, 0),
+        };
+        let a = a.to_le_bytes();
+        let b = b.to_le_bytes();
+        [tag, a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]]
+    }
+
+    /// Inverse of [`Self::to_fixed`]; unknown tags decode to [`Self::None`].
+    pub(crate) const fn from_fixed(bytes: [u8; 9]) -> Self {
+        let a = u32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]);
+        let b = u32::from_le_bytes([bytes[5], bytes[6], bytes[7], bytes[8]]);
+        match bytes[0] {
+            1 => Self::SelfCollision {
+                shape_a: a as u16,
+                shape_b: b as u16,
+            },
+            2 => Self::Environment {
+                robot_shape: a as u16,
+                obstacle_index: b as u16,
+            },
+            3 => Self::AttachedSelf {
+                attached_index: a as u16,
+                robot_shape: b as u16,
+            },
+            4 => Self::AttachedAttached {
+                attached_a: a as u16,
+                attached_b: b as u16,
+            },
+            5 => Self::AttachedEnvironment {
+                attached_index: a as u16,
+                obstacle_index: b as u16,
+            },
+            6 => Self::WorkspaceAxis {
+                axis: a as u8,
+                upper: b != 0,
+            },
+            7 => Self::Joint { index: a as u16 },
+            8 => Self::EmergencyStop,
+            9 => Self::RobotFault { code: a },
+            _ => Self::None,
+        }
+    }
+
     pub(crate) const fn from_contact(
         contact: CuCollisionContact,
         robot_shape_count: usize,

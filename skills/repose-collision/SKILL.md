@@ -120,12 +120,26 @@ action tasks) and `CuControllerTask`:
 - Outputs: `(CuTrajectoryFollowOutput<N>, CuSafetyReport)`.
 - Config (`CuSafetyShieldParams<N, M>`): `chain`, `collision_model`, optional
   `workspace` (`{"min": [x, y, z], "max": [x, y, z]}` TCP keep-in box in base
-  frame), optional `braking_horizon` (checks `clamp_to_limits(q + v * t)`),
+  frame), optional `braking_horizon` (sweeps `q -> clamp_to_limits(q + v * t)`),
   `near_miss_margin` (default `0.02` m), optional `max_tcp_speed` (m/s via
-  `geometric_jacobian`), and `require_scene` (default `false`).
+  `geometric_jacobian`), `require_scene` (default `false`; when `true` a
+  missing scene is `HeldMissingScene` every cycle, idle included), optional
+  `cycle_period` (s; finite-difference velocity from `last_safe` checked
+  against `max_velocity`), optional `max_joint_acceleration` (rad/s² or m/s²),
+  `sweep_resolution` (default `0.05` rad/m between swept checks; `None` =
+  endpoints only), and `hold_release` (`"automatic"` default, `"on_idle"`,
+  `"manual"` + `CuSafetyShieldTask::reset_hold()`).
+- TCP speed and braking use the largest of the commanded, measured, and
+  finite-difference velocities, so a zero-velocity position jump cannot bypass
+  them. The `last_safe -> setpoint` step is swept too; a step longer than
+  `MAX_SWEEP_SAMPLES * sweep_resolution` is held.
+- `EmergencyStop` / `Fault(code)` in the measured state yields `HeldRobotFault`
+  with a non-motion `Idle` setpoint at measured positions. `Idle` /
+  `ErrorEmptyTrajectory` setpoints are sanitized to zero velocity/acceleration.
 - On any violation (`HeldCollision`, `HeldBrakingLookahead`,
   `HeldWorkspaceFence`, `HeldTcpSpeed`, `HeldJointLimits`, `HeldMissingScene`,
-  `HeldInvalidScene`), the shield holds `last_safe` (or clamped measured state)
+  `HeldInvalidScene`, `HeldRobotFault`, or `HeldLatched` while a latch is
+  engaged), the shield holds `last_safe` (or clamped measured state)
   at zero velocity/acceleration and emits `CuSafetyReport` with `verdict`,
   `transition` (`CuMonitorTransition`), `near_miss`, `min_clearance`,
   `tcp_speed`, `witness` (`CuSafetyWitness`), and `scene_revision`.

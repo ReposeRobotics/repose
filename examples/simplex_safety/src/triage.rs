@@ -96,6 +96,8 @@ fn verdict_label(v: CuSafetyVerdict) -> &'static str {
         CuSafetyVerdict::HeldJointLimits => "held_joint_limits",
         CuSafetyVerdict::HeldMissingScene => "held_missing_scene",
         CuSafetyVerdict::HeldInvalidScene => "held_invalid_scene",
+        CuSafetyVerdict::HeldRobotFault => "held_robot_fault",
+        CuSafetyVerdict::HeldLatched => "held_latched",
     }
 }
 

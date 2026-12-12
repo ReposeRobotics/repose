@@ -19,12 +19,12 @@ application code is `main.rs` (plus any app-specific tasks).
 ## Fastest start
 
 ```sh
-cargo install cargo-generate
-cargo generate gh:ReposeRobotics/repose-bridges templates/robot-app --name my_robot
+cargo install repose-cli
+repose new my_robot   # simulated SO-ARM100 by default; --robot ur5e|igus_rebel for hardware
 ```
 
-The template targets the igus ReBeL or a UR5e (selected in `robot.ron`) and can
-run against URSim. **`cargo run` moves the selected robot.**
+The default profile simulates a 5-DOF SO-ARM100 in MuJoCo (`cd my_robot && cargo run`).
+Passing `--robot ur5e` or `--robot igus_rebel` targets real hardware or URSim — **`cargo run` moves the selected robot.**
 
 ## By hand
 

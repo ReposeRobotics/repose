@@ -157,12 +157,10 @@ development tasks.
 ### Create your first robot app
 
 You need Rust 1.98+ (Copper 1.4), Git, and Python 3 with `venv` and pip on
-Linux or macOS. Install `cargo-generate` and the `repose` command once:
+Linux or macOS. Install the `repose` command once. It includes the template generator.
 
 ```sh
-cargo install cargo-generate --locked
-git clone https://github.com/ReposeRobotics/repose.git
-cargo install --path repose/tools/repose-cli
+cargo install repose-cli
 ```
 
 From a directory outside the Repose checkout:

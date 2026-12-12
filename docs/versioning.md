@@ -60,7 +60,7 @@ Examples and the local playground are not versioned (`version = "0.0.0"`,
 `master` is protected, so the version bump lands through a PR and the tag is
 created afterwards on the merged commit.
 
-1. `just wt lucas/chore/release-vX.Y.Z` and work in that worktree.
+1. `just wt david/chore/release-vX.Y.Z` and work in that worktree.
 2. In `CHANGELOG.md`, move the `Unreleased` entries under `## [X.Y.Z] - date`
    and update the compare links; update the README compatibility table if
    needed. Commit.

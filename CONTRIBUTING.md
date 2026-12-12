@@ -1,6 +1,6 @@
 # Contributing to Repose
 
-This repository follows the exact contribution workflow and design standards of [`copper-project/copper-rs`](https://github.com/copper-project/copper-rs/blob/master/CONTRIBUTING.md) so crates developed here can be upstreamed directly into `copper-rs`.
+This repository follows the contribution workflow and design standards of the [`copper-project/copper-rs`](https://github.com/copper-project/copper-rs/blob/master/CONTRIBUTING.md) (`cu29`) ecosystem.
 
 ## Contribution Workflow
 
@@ -12,7 +12,7 @@ and nobody pushes to it directly.
 ### Branches
 
 - Branch from the latest `origin/master` and name it `user/kind/description`,
-  e.g. `lucas/feat/kinematics-ik`. `kind` is one of `feat`, `fix`, `refactor`,
+  e.g. `david/feat/kinematics-ik`. `kind` is one of `feat`, `fix`, `refactor`,
   `docs`, `chore`, `perf`, `test`.
 - Agent-created branches may use the tool's prefix (e.g. `t3/...`).
 - One branch, one focused change. Keep branches short-lived; rebase on
@@ -24,10 +24,10 @@ Keep the main checkout on a clean `master`: use it only to pull, review and
 tag. Do the work in one worktree per branch, next to the repository:
 
 ```bash
-just wt lucas/feat/kinematics-ik      # ../repose-wt/kinematics-ik on a new branch from origin/master
+just wt david/feat/kinematics-ik      # ../repose-wt/kinematics-ik on a new branch from origin/master
 cd ../repose-wt/kinematics-ik
 # ...work, commit...
-git push -u origin lucas/feat/kinematics-ik
+git push -u origin david/feat/kinematics-ik
 gh pr create --fill
 just wt-clean                         # from the main checkout: remove worktrees whose branch is merged
 ```

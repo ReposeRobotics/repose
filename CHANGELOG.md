@@ -9,6 +9,12 @@ may be breaking.
 
 ### Added
 
+- [docs/regulatory-positioning.md](docs/regulatory-positioning.md): documents
+  Repose's non-safety-rated architectural boundary above certified hardware
+  safety controllers/PLCs and maps OEM/integrator, hardware safety system, and
+  Repose responsibilities across EU Machinery Regulation (2023/1230), EU AI Act
+  (2024/1689), and EU Cyber Resilience Act (2024/2847).
+
 - `repose new <name> [--robot so_arm|ur5e|igus_rebel]` (`tools/repose-cli`,
   install with `cargo install repose-cli`) creates a robot app from
   the separate repose-bridges template. The default simulated SO-ARM100 runs with
@@ -40,6 +46,8 @@ may be breaking.
 
 ### Changed
 
+- Updated workspace package author metadata (`Cargo.toml`), contribution docs
+  (`CONTRIBUTING.md`), and release workflow examples (`docs/versioning.md`).
 - The library examples skip ONNX compilation. Run the policy benchmark with
   `cargo bench -p repose-policy-rl --bench policy_rl` or use `just bench` for all suites.
 - CI/CD & local `justfile` speedup:

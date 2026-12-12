@@ -10,10 +10,24 @@
 //!   (`HeldCollision`),
 //! - an optional Cartesian TCP keep-in box [`CuWorkspaceBounds`]
 //!   (`HeldWorkspaceFence`),
+//! - robot health: measured `EmergencyStop` / `Fault(code)` (`HeldRobotFault`),
+//! - optional joint acceleration bounds and, with `cycle_period`, the
+//!   finite-difference velocity of the step from the last accepted
+//!   configuration (`HeldJointLimits`),
+//! - the swept segment from the last accepted configuration to the setpoint,
+//!   checked every `sweep_resolution` (no tunneling on large single-cycle steps),
 //! - an optional Cartesian TCP linear speed limit via the geometric Jacobian
 //!   (`HeldTcpSpeed`), and
-//! - an optional velocity-extrapolated braking-horizon lookahead
-//!   `clamp_to_limits(q + v * braking_horizon)` (`HeldBrakingLookahead`).
+//! - an optional swept braking-horizon lookahead
+//!   `q -> clamp_to_limits(q + v * braking_horizon)` (`HeldBrakingLookahead`).
+//!
+//! TCP speed and braking use, per joint, the largest of the commanded,
+//! measured, and finite-difference velocities, so a position jump commanded at
+//! zero velocity cannot bypass them. `Idle` / `ErrorEmptyTrajectory` setpoints
+//! are sanitized to zero velocity and acceleration. With
+//! [`CuHoldRelease::OnIdle`] or [`CuHoldRelease::Manual`] a hold latches
+//! (`HeldLatched`) until upstream goes idle or
+//! [`CuSafetyShieldTask::reset_hold`] is called.
 //!
 //! When any check fails, the shield never passes the unsafe setpoint downstream:
 //! it holds the last safe configuration (or clamped measured state) at zero
@@ -55,9 +69,15 @@ mod params;
 mod report;
 mod task;
 
+#[cfg(test)]
+mod hardening_tests;
+
+pub use params::CuHoldRelease;
 pub use params::CuSafetyShieldParams;
 pub use params::CuWorkspaceBounds;
 pub use params::DEFAULT_NEAR_MISS_MARGIN_M;
+pub use params::DEFAULT_SWEEP_RESOLUTION;
+pub use params::MAX_SWEEP_SAMPLES;
 pub use report::CuSafetyReport;
 pub use report::CuSafetyVerdict;
 pub use report::CuSafetyWitness;

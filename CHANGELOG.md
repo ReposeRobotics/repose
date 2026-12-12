@@ -7,6 +7,32 @@ may be breaking.
 
 ## [Unreleased]
 
+### Breaking
+
+- `repose-safety`: hardened `CuSafetyShieldTask` operational guardrails
+  (REP-60, absorbs REP-6). See [docs/migration-0.11.md](docs/migration-0.11.md).
+  - New `CuSafetyVerdict::HeldRobotFault` (measured state reports
+    `EmergencyStop` / `Fault(code)`: non-motion `Idle` at measured state,
+    re-anchors after recovery) and `CuSafetyVerdict::HeldLatched`; new
+    `CuSafetyWitness::EmergencyStop` and `CuSafetyWitness::RobotFault { code }`.
+    The `CuSafetyReport` payload encoding gains these variants.
+  - New `CuSafetyShieldParams` fields: `cycle_period` (finite-difference
+    velocity from the last accepted configuration, checked against each joint's
+    `max_velocity`), `max_joint_acceleration`, `sweep_resolution` (default
+    `0.05` rad/m), and `hold_release` (`CuHoldRelease::{Automatic, OnIdle,
+    Manual}`, default `automatic`) with `CuSafetyShieldTask::reset_hold` and
+    `latched`.
+  - Behavior: `max_tcp_speed` and `braking_horizon` now use the largest of the
+    commanded, measured, and finite-difference velocities, so a position jump
+    commanded at zero velocity no longer bypasses them. The braking horizon and
+    the step from `last_safe` to the setpoint are swept at `sweep_resolution`
+    (no tunneling through thin obstacles or fences); a step longer than
+    `MAX_SWEEP_SAMPLES * sweep_resolution` is held. `Idle` /
+    `ErrorEmptyTrajectory` setpoints are sanitized (zero velocity and
+    acceleration; malformed payloads report `HeldJointLimits`), and
+    `require_scene` now reports `HeldMissingScene` while idle too.
+  - The frozen task state adds the latch; keyframes recorded by 0.10 do not thaw.
+
 ### Added
 
 - `repose new <name> [--robot so_arm|ur5e|igus_rebel]` (`tools/repose-cli`,

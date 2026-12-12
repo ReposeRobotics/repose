@@ -1,0 +1,3092 @@
+{
+  "schema": 1,
+  "version": "0.10.0",
+  "commit": "f5ff087582bf5cfe9cd25887ab5a0b542a296e71",
+  "generated_at": "2026-12-12T12:57:04Z",
+  "systems": [
+    {
+      "schema": 1,
+      "label": "linux-arm64",
+      "runner": "ubuntu-24.04-arm",
+      "os": "Linux runnervmhf5zu 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux",
+      "arch": "aarch64",
+      "cpu": "Neoverse-V3",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "commit": "f5ff087582bf5cfe9cd25887ab5a0b542a296e71",
+      "version": "0.10.0",
+      "generated_at": "2026-12-12T12:55:51Z",
+      "results": [
+        {
+          "group": "collision",
+          "name": "check_configuration_scene",
+          "fastest_ns": 1175.0,
+          "slowest_ns": 3306.0,
+          "median_ns": 1183.0,
+          "mean_ns": 1210.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "collision",
+          "name": "check_configuration_self",
+          "fastest_ns": 569.6,
+          "slowest_ns": 576.6,
+          "median_ns": 572.1,
+          "mean_ns": 572.2,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "collision",
+          "name": "is_configuration_collision_free_scene",
+          "fastest_ns": 1159.0,
+          "slowest_ns": 1243.0,
+          "median_ns": 1165.0,
+          "mean_ns": 1167.0,
+          "samples": 100,
+          "iters": 200
+        },
+        {
+          "group": "collision",
+          "name": "is_segment_collision_free_scene",
+          "fastest_ns": 84990.0,
+          "slowest_ns": 117400.0,
+          "median_ns": 85090.0,
+          "mean_ns": 85620.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_hold_brake",
+          "fastest_ns": 656.6,
+          "slowest_ns": 684.6,
+          "median_ns": 660.6,
+          "mean_ns": 661.7,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_model_based",
+          "fastest_ns": 681.6,
+          "slowest_ns": 1408.0,
+          "median_ns": 686.4,
+          "mean_ns": 693.3,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_pd",
+          "fastest_ns": 63.99,
+          "slowest_ns": 64.62,
+          "median_ns": 64.24,
+          "mean_ns": 64.26,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "controller",
+          "name": "controller_position_rate_limited",
+          "fastest_ns": 103.7,
+          "slowest_ns": 117.7,
+          "median_ns": 112.4,
+          "mean_ns": 110.7,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "kinematics",
+          "name": "body_jacobian",
+          "fastest_ns": 431.1,
+          "slowest_ns": 1162.0,
+          "median_ns": 433.6,
+          "mean_ns": 440.9,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "coriolis_matrix",
+          "fastest_ns": 3023.0,
+          "slowest_ns": 4723.0,
+          "median_ns": 3053.0,
+          "mean_ns": 3070.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "differential_ik",
+          "fastest_ns": 742.6,
+          "slowest_ns": 782.6,
+          "median_ns": 750.6,
+          "mean_ns": 751.5,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_dynamics",
+          "fastest_ns": 1563.0,
+          "slowest_ns": 5941.0,
+          "median_ns": 1573.0,
+          "mean_ns": 1617.0,
+          "samples": 100,
+          "iters": 200
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_frames",
+          "fastest_ns": 365.1,
+          "slowest_ns": 369.6,
+          "median_ns": 366.6,
+          "mean_ns": 366.9,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_kinematics",
+          "fastest_ns": 363.6,
+          "slowest_ns": 688.0,
+          "median_ns": 365.6,
+          "mean_ns": 368.9,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "geometric_jacobian",
+          "fastest_ns": 398.6,
+          "slowest_ns": 1702.0,
+          "median_ns": 401.1,
+          "mean_ns": 414.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "gravity_compensation",
+          "fastest_ns": 634.6,
+          "slowest_ns": 649.6,
+          "median_ns": 638.6,
+          "mean_ns": 638.5,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "inertial_regressor",
+          "fastest_ns": 4999.0,
+          "slowest_ns": 7239.0,
+          "median_ns": 5026.0,
+          "mean_ns": 5051.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_dynamics",
+          "fastest_ns": 629.6,
+          "slowest_ns": 637.6,
+          "median_ns": 632.6,
+          "mean_ns": 633.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_kinematics_dls",
+          "fastest_ns": 12960.0,
+          "slowest_ns": 16330.0,
+          "median_ns": 13010.0,
+          "mean_ns": 13070.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "mass_matrix",
+          "fastest_ns": 985.6,
+          "slowest_ns": 1582.0,
+          "median_ns": 994.4,
+          "mean_ns": 1001.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_raw_check",
+          "fastest_ns": 590.6,
+          "slowest_ns": 2467.0,
+          "median_ns": 595.6,
+          "mean_ns": 616.8,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_with_monitor",
+          "fastest_ns": 570.5,
+          "slowest_ns": 2744.0,
+          "median_ns": 572.1,
+          "mean_ns": 593.9,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "planning",
+          "name": "plan / AStar",
+          "fastest_ns": 8289000.0,
+          "slowest_ns": 8475000.0,
+          "median_ns": 8303000.0,
+          "mean_ns": 8311000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Direct",
+          "fastest_ns": 8774.0,
+          "slowest_ns": 10920.0,
+          "median_ns": 8819.0,
+          "mean_ns": 8853.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / PathOptimizer",
+          "fastest_ns": 17970000.0,
+          "slowest_ns": 18190000.0,
+          "median_ns": 17990000.0,
+          "mean_ns": 17990000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Prm",
+          "fastest_ns": 38870000.0,
+          "slowest_ns": 39310000.0,
+          "median_ns": 38910000.0,
+          "mean_ns": 38920000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtConnect",
+          "fastest_ns": 203700.0,
+          "slowest_ns": 210200.0,
+          "median_ns": 204000.0,
+          "mean_ns": 204500.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtStar",
+          "fastest_ns": 2855000.0,
+          "slowest_ns": 2882000.0,
+          "median_ns": 2858000.0,
+          "mean_ns": 2859000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Stomp",
+          "fastest_ns": 13720000.0,
+          "slowest_ns": 13900000.0,
+          "median_ns": 13750000.0,
+          "mean_ns": 13750000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_cartesian",
+          "fastest_ns": 172900.0,
+          "slowest_ns": 178200.0,
+          "median_ns": 173300.0,
+          "mean_ns": 173700.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_constrained_rrt_connect",
+          "fastest_ns": 173000.0,
+          "slowest_ns": 210500.0,
+          "median_ns": 173400.0,
+          "mean_ns": 174100.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_pose_goal",
+          "fastest_ns": 13270.0,
+          "slowest_ns": 16010.0,
+          "median_ns": 13360.0,
+          "mean_ns": 13420.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_braking_lookahead",
+          "fastest_ns": 2987.0,
+          "slowest_ns": 11230.0,
+          "median_ns": 3011.0,
+          "mean_ns": 3161.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_clear",
+          "fastest_ns": 1687.0,
+          "slowest_ns": 1978.0,
+          "median_ns": 1703.0,
+          "mean_ns": 1706.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "blend_and_time_cartesian_path",
+          "fastest_ns": 453400.0,
+          "slowest_ns": 469800.0,
+          "median_ns": 455000.0,
+          "mean_ns": 455700.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "follow_trajectory_1khz",
+          "fastest_ns": 341900.0,
+          "slowest_ns": 356700.0,
+          "median_ns": 343500.0,
+          "mean_ns": 344200.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Cubic",
+          "fastest_ns": 15630.0,
+          "slowest_ns": 19870.0,
+          "median_ns": 15700.0,
+          "mean_ns": 15770.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / MinimumJerk",
+          "fastest_ns": 21770.0,
+          "slowest_ns": 25390.0,
+          "median_ns": 21830.0,
+          "mean_ns": 21900.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / SCurve",
+          "fastest_ns": 25690.0,
+          "slowest_ns": 28540.0,
+          "median_ns": 25790.0,
+          "mean_ns": 25850.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Trapezoidal",
+          "fastest_ns": 16100.0,
+          "slowest_ns": 18380.0,
+          "median_ns": 16160.0,
+          "mean_ns": 16180.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "sample_quintic_1khz",
+          "fastest_ns": 310100.0,
+          "slowest_ns": 322700.0,
+          "median_ns": 311600.0,
+          "mean_ns": 312300.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_blend_1khz",
+          "fastest_ns": 23990.0,
+          "slowest_ns": 26550.0,
+          "median_ns": 24110.0,
+          "mean_ns": 24200.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_passthrough",
+          "fastest_ns": 40.37,
+          "slowest_ns": 41.24,
+          "median_ns": 40.62,
+          "mean_ns": 40.64,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_replace",
+          "fastest_ns": 41.49,
+          "slowest_ns": 485.7,
+          "median_ns": 41.85,
+          "mean_ns": 46.28,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_temporal_ensemble",
+          "fastest_ns": 303.0,
+          "slowest_ns": 306.1,
+          "median_ns": 303.6,
+          "mean_ns": 303.8,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "policy_rl",
+          "name": "cartesian_action_vla",
+          "fastest_ns": 1016.0,
+          "slowest_ns": 1774.0,
+          "median_ns": 1039.0,
+          "mean_ns": 1047.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "policy_rl",
+          "name": "chunk_policy_infer_4_3_2",
+          "fastest_ns": 1451.0,
+          "slowest_ns": 8090.0,
+          "median_ns": 1529.0,
+          "mean_ns": 1627.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_action_delta",
+          "fastest_ns": 171.8,
+          "slowest_ns": 179.6,
+          "median_ns": 173.1,
+          "mean_ns": 173.2,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_reach_observation",
+          "fastest_ns": 29.93,
+          "slowest_ns": 30.34,
+          "median_ns": 30.08,
+          "mean_ns": 30.08,
+          "samples": 100,
+          "iters": 12800
+        },
+        {
+          "group": "policy_rl",
+          "name": "policy_infer_linear_24_6",
+          "fastest_ns": 1453.0,
+          "slowest_ns": 3823.0,
+          "median_ns": 1492.0,
+          "mean_ns": 1519.0,
+          "samples": 100,
+          "iters": 200
+        }
+      ]
+    },
+    {
+      "schema": 1,
+      "label": "linux-x64",
+      "runner": "ubuntu-latest",
+      "os": "Linux runnervm5g69j 7.0.0-1020-azure #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026 x86_64 GNU/Linux",
+      "arch": "x86_64",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "commit": "f5ff087582bf5cfe9cd25887ab5a0b542a296e71",
+      "version": "0.10.0",
+      "generated_at": "2026-12-12T12:55:43Z",
+      "results": [
+        {
+          "group": "collision",
+          "name": "check_configuration_scene",
+          "fastest_ns": 980.6,
+          "slowest_ns": 11000.0,
+          "median_ns": 1001.0,
+          "mean_ns": 1110.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "collision",
+          "name": "check_configuration_self",
+          "fastest_ns": 512.9,
+          "slowest_ns": 2095.0,
+          "median_ns": 705.6,
+          "mean_ns": 721.8,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "collision",
+          "name": "is_configuration_collision_free_scene",
+          "fastest_ns": 1071.0,
+          "slowest_ns": 3204.0,
+          "median_ns": 1551.0,
+          "mean_ns": 1603.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "collision",
+          "name": "is_segment_collision_free_scene",
+          "fastest_ns": 72440.0,
+          "slowest_ns": 117900.0,
+          "median_ns": 73330.0,
+          "mean_ns": 74750.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_hold_brake",
+          "fastest_ns": 660.6,
+          "slowest_ns": 4326.0,
+          "median_ns": 680.6,
+          "mean_ns": 721.4,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_model_based",
+          "fastest_ns": 700.6,
+          "slowest_ns": 1361.0,
+          "median_ns": 725.6,
+          "mean_ns": 776.9,
+          "samples": 100,
+          "iters": 200
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_pd",
+          "fastest_ns": 107.3,
+          "slowest_ns": 290.1,
+          "median_ns": 110.5,
+          "mean_ns": 134.2,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "controller",
+          "name": "controller_position_rate_limited",
+          "fastest_ns": 121.7,
+          "slowest_ns": 340.8,
+          "median_ns": 126.1,
+          "mean_ns": 149.7,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "body_jacobian",
+          "fastest_ns": 360.6,
+          "slowest_ns": 12990.0,
+          "median_ns": 379.6,
+          "mean_ns": 508.4,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "coriolis_matrix",
+          "fastest_ns": 2703.0,
+          "slowest_ns": 13550.0,
+          "median_ns": 2743.0,
+          "mean_ns": 2913.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "differential_ik",
+          "fastest_ns": 730.6,
+          "slowest_ns": 4826.0,
+          "median_ns": 760.6,
+          "mean_ns": 882.9,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_dynamics",
+          "fastest_ns": 1391.0,
+          "slowest_ns": 5137.0,
+          "median_ns": 1732.0,
+          "mean_ns": 1697.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_frames",
+          "fastest_ns": 327.6,
+          "slowest_ns": 886.1,
+          "median_ns": 435.1,
+          "mean_ns": 401.2,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_kinematics",
+          "fastest_ns": 309.9,
+          "slowest_ns": 941.1,
+          "median_ns": 417.8,
+          "mean_ns": 385.3,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "geometric_jacobian",
+          "fastest_ns": 335.1,
+          "slowest_ns": 1111.0,
+          "median_ns": 407.8,
+          "mean_ns": 416.4,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "gravity_compensation",
+          "fastest_ns": 619.6,
+          "slowest_ns": 4726.0,
+          "median_ns": 840.6,
+          "mean_ns": 868.4,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "inertial_regressor",
+          "fastest_ns": 4105.0,
+          "slowest_ns": 16670.0,
+          "median_ns": 4166.0,
+          "mean_ns": 4436.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_dynamics",
+          "fastest_ns": 557.9,
+          "slowest_ns": 1116.0,
+          "median_ns": 567.9,
+          "mean_ns": 632.8,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_kinematics_dls",
+          "fastest_ns": 11890.0,
+          "slowest_ns": 28870.0,
+          "median_ns": 11980.0,
+          "mean_ns": 12570.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "mass_matrix",
+          "fastest_ns": 891.6,
+          "slowest_ns": 27260.0,
+          "median_ns": 1151.0,
+          "mean_ns": 1528.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_raw_check",
+          "fastest_ns": 519.6,
+          "slowest_ns": 14910.0,
+          "median_ns": 530.6,
+          "mean_ns": 772.2,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_with_monitor",
+          "fastest_ns": 500.4,
+          "slowest_ns": 1093.0,
+          "median_ns": 515.4,
+          "mean_ns": 540.8,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "planning",
+          "name": "plan / AStar",
+          "fastest_ns": 8048000.0,
+          "slowest_ns": 9013000.0,
+          "median_ns": 8227000.0,
+          "mean_ns": 8247000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Direct",
+          "fastest_ns": 8352.0,
+          "slowest_ns": 34540.0,
+          "median_ns": 11500.0,
+          "mean_ns": 11470.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / PathOptimizer",
+          "fastest_ns": 16380000.0,
+          "slowest_ns": 20060000.0,
+          "median_ns": 16600000.0,
+          "mean_ns": 16640000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Prm",
+          "fastest_ns": 40050000.0,
+          "slowest_ns": 42850000.0,
+          "median_ns": 41000000.0,
+          "mean_ns": 41050000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtConnect",
+          "fastest_ns": 192000.0,
+          "slowest_ns": 287400.0,
+          "median_ns": 196400.0,
+          "mean_ns": 199700.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtStar",
+          "fastest_ns": 3556000.0,
+          "slowest_ns": 3944000.0,
+          "median_ns": 3643000.0,
+          "mean_ns": 3646000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Stomp",
+          "fastest_ns": 10760000.0,
+          "slowest_ns": 11700000.0,
+          "median_ns": 11060000.0,
+          "mean_ns": 11080000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_cartesian",
+          "fastest_ns": 179400.0,
+          "slowest_ns": 215900.0,
+          "median_ns": 183400.0,
+          "mean_ns": 184600.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_constrained_rrt_connect",
+          "fastest_ns": 156900.0,
+          "slowest_ns": 337100.0,
+          "median_ns": 159500.0,
+          "mean_ns": 163200.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_pose_goal",
+          "fastest_ns": 12070.0,
+          "slowest_ns": 28190.0,
+          "median_ns": 12260.0,
+          "mean_ns": 13120.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_braking_lookahead",
+          "fastest_ns": 2703.0,
+          "slowest_ns": 23840.0,
+          "median_ns": 2733.0,
+          "mean_ns": 3028.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_clear",
+          "fastest_ns": 1551.0,
+          "slowest_ns": 4796.0,
+          "median_ns": 1637.0,
+          "mean_ns": 2025.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "blend_and_time_cartesian_path",
+          "fastest_ns": 512800.0,
+          "slowest_ns": 588900.0,
+          "median_ns": 526600.0,
+          "mean_ns": 528900.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "follow_trajectory_1khz",
+          "fastest_ns": 562900.0,
+          "slowest_ns": 621100.0,
+          "median_ns": 576500.0,
+          "mean_ns": 579200.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Cubic",
+          "fastest_ns": 17700.0,
+          "slowest_ns": 58290.0,
+          "median_ns": 21130.0,
+          "mean_ns": 21080.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / MinimumJerk",
+          "fastest_ns": 22610.0,
+          "slowest_ns": 37420.0,
+          "median_ns": 22880.0,
+          "mean_ns": 23240.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / SCurve",
+          "fastest_ns": 24410.0,
+          "slowest_ns": 41690.0,
+          "median_ns": 24780.0,
+          "mean_ns": 25300.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Trapezoidal",
+          "fastest_ns": 17390.0,
+          "slowest_ns": 33480.0,
+          "median_ns": 17540.0,
+          "mean_ns": 17780.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "sample_quintic_1khz",
+          "fastest_ns": 540700.0,
+          "slowest_ns": 613300.0,
+          "median_ns": 559700.0,
+          "mean_ns": 560800.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_blend_1khz",
+          "fastest_ns": 20310.0,
+          "slowest_ns": 40140.0,
+          "median_ns": 20820.0,
+          "mean_ns": 21610.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_passthrough",
+          "fastest_ns": 70.41,
+          "slowest_ns": 162.7,
+          "median_ns": 72.63,
+          "mean_ns": 76.76,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_replace",
+          "fastest_ns": 29.67,
+          "slowest_ns": 4296.0,
+          "median_ns": 39.67,
+          "mean_ns": 101.3,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_temporal_ensemble",
+          "fastest_ns": 199.3,
+          "slowest_ns": 430.2,
+          "median_ns": 201.8,
+          "mean_ns": 222.3,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "policy_rl",
+          "name": "cartesian_action_vla",
+          "fastest_ns": 1150.0,
+          "slowest_ns": 4787.0,
+          "median_ns": 1542.0,
+          "mean_ns": 1425.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "policy_rl",
+          "name": "chunk_policy_infer_4_3_2",
+          "fastest_ns": 1452.0,
+          "slowest_ns": 4025.0,
+          "median_ns": 1531.0,
+          "mean_ns": 1577.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_action_delta",
+          "fastest_ns": 400.2,
+          "slowest_ns": 778.2,
+          "median_ns": 407.1,
+          "mean_ns": 430.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_reach_observation",
+          "fastest_ns": 109.5,
+          "slowest_ns": 572.4,
+          "median_ns": 110.4,
+          "mean_ns": 116.2,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "policy_rl",
+          "name": "policy_infer_linear_24_6",
+          "fastest_ns": 1421.0,
+          "slowest_ns": 24500.0,
+          "median_ns": 1482.0,
+          "mean_ns": 1737.0,
+          "samples": 100,
+          "iters": 100
+        }
+      ]
+    },
+    {
+      "schema": 1,
+      "label": "macos-arm64",
+      "runner": "macos-latest",
+      "os": "Darwin sjc22-bm213-24e232a2-3a77-4ef6-8c74-6f1c49d6e58c-EAF75CB85DBE.local 25.6.0 Darwin Kernel Version 25.6.0: Mon Oct 12 00:39:04 PDT 2026; root:xnu-12377.161.15.701.48~2/RELEASE_ARM64_VMAPPLE arm64",
+      "arch": "arm64",
+      "cpu": "Apple M1 (Virtual)",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "commit": "f5ff087582bf5cfe9cd25887ab5a0b542a296e71",
+      "version": "0.10.0",
+      "generated_at": "2026-12-12T12:55:51Z",
+      "results": [
+        {
+          "group": "collision",
+          "name": "check_configuration_scene",
+          "fastest_ns": 791.2,
+          "slowest_ns": 1671.0,
+          "median_ns": 806.9,
+          "mean_ns": 826.7,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "collision",
+          "name": "check_configuration_self",
+          "fastest_ns": 426.6,
+          "slowest_ns": 1244.0,
+          "median_ns": 431.9,
+          "mean_ns": 457.8,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "collision",
+          "name": "is_configuration_collision_free_scene",
+          "fastest_ns": 822.4,
+          "slowest_ns": 1385.0,
+          "median_ns": 843.4,
+          "mean_ns": 895.9,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "collision",
+          "name": "is_segment_collision_free_scene",
+          "fastest_ns": 59160.0,
+          "slowest_ns": 94040.0,
+          "median_ns": 59560.0,
+          "mean_ns": 60980.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_hold_brake",
+          "fastest_ns": 499.6,
+          "slowest_ns": 4582.0,
+          "median_ns": 499.6,
+          "mean_ns": 558.8,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_model_based",
+          "fastest_ns": 520.5,
+          "slowest_ns": 681.9,
+          "median_ns": 530.9,
+          "mean_ns": 548.2,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_pd",
+          "fastest_ns": 75.83,
+          "slowest_ns": 100.5,
+          "median_ns": 76.49,
+          "mean_ns": 81.16,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "controller",
+          "name": "controller_position_rate_limited",
+          "fastest_ns": 92.76,
+          "slowest_ns": 291.3,
+          "median_ns": 94.06,
+          "mean_ns": 100.7,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "kinematics",
+          "name": "body_jacobian",
+          "fastest_ns": 290.6,
+          "slowest_ns": 12450.0,
+          "median_ns": 332.6,
+          "mean_ns": 456.3,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "coriolis_matrix",
+          "fastest_ns": 1916.0,
+          "slowest_ns": 4207.0,
+          "median_ns": 2062.0,
+          "mean_ns": 2228.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "differential_ik",
+          "fastest_ns": 614.2,
+          "slowest_ns": 900.6,
+          "median_ns": 624.6,
+          "mean_ns": 657.2,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_dynamics",
+          "fastest_ns": 1239.0,
+          "slowest_ns": 1624.0,
+          "median_ns": 1249.0,
+          "mean_ns": 1295.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_frames",
+          "fastest_ns": 291.2,
+          "slowest_ns": 392.9,
+          "median_ns": 293.9,
+          "mean_ns": 299.9,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_kinematics",
+          "fastest_ns": 278.2,
+          "slowest_ns": 619.4,
+          "median_ns": 283.5,
+          "mean_ns": 299.0,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "geometric_jacobian",
+          "fastest_ns": 293.9,
+          "slowest_ns": 387.6,
+          "median_ns": 296.5,
+          "mean_ns": 302.1,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "gravity_compensation",
+          "fastest_ns": 463.1,
+          "slowest_ns": 624.6,
+          "median_ns": 473.5,
+          "mean_ns": 483.6,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "inertial_regressor",
+          "fastest_ns": 2749.0,
+          "slowest_ns": 3624.0,
+          "median_ns": 2791.0,
+          "mean_ns": 2924.0,
+          "samples": 100,
+          "iters": 200
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_dynamics",
+          "fastest_ns": 457.9,
+          "slowest_ns": 609.0,
+          "median_ns": 468.4,
+          "mean_ns": 507.6,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_kinematics_dls",
+          "fastest_ns": 10740.0,
+          "slowest_ns": 23580.0,
+          "median_ns": 10870.0,
+          "mean_ns": 11490.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "mass_matrix",
+          "fastest_ns": 770.5,
+          "slowest_ns": 1629.0,
+          "median_ns": 791.2,
+          "mean_ns": 830.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_raw_check",
+          "fastest_ns": 421.5,
+          "slowest_ns": 1645.0,
+          "median_ns": 426.7,
+          "mean_ns": 443.4,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_with_monitor",
+          "fastest_ns": 426.6,
+          "slowest_ns": 687.1,
+          "median_ns": 437.1,
+          "mean_ns": 476.2,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "planning",
+          "name": "plan / AStar",
+          "fastest_ns": 6862000.0,
+          "slowest_ns": 11300000.0,
+          "median_ns": 7495000.0,
+          "mean_ns": 7666000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Direct",
+          "fastest_ns": 6832.0,
+          "slowest_ns": 10700.0,
+          "median_ns": 7020.0,
+          "mean_ns": 7616.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / PathOptimizer",
+          "fastest_ns": 13540000.0,
+          "slowest_ns": 16330000.0,
+          "median_ns": 15120000.0,
+          "mean_ns": 15000000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Prm",
+          "fastest_ns": 31370000.0,
+          "slowest_ns": 45610000.0,
+          "median_ns": 32370000.0,
+          "mean_ns": 33270000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtConnect",
+          "fastest_ns": 160400.0,
+          "slowest_ns": 317000.0,
+          "median_ns": 189100.0,
+          "mean_ns": 189000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtStar",
+          "fastest_ns": 2306000.0,
+          "slowest_ns": 4185000.0,
+          "median_ns": 2478000.0,
+          "mean_ns": 2508000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Stomp",
+          "fastest_ns": 11790000.0,
+          "slowest_ns": 16780000.0,
+          "median_ns": 12300000.0,
+          "mean_ns": 12500000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_cartesian",
+          "fastest_ns": 156400.0,
+          "slowest_ns": 379900.0,
+          "median_ns": 176200.0,
+          "mean_ns": 179400.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_constrained_rrt_connect",
+          "fastest_ns": 136300.0,
+          "slowest_ns": 745800.0,
+          "median_ns": 141100.0,
+          "mean_ns": 159900.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_pose_goal",
+          "fastest_ns": 10910.0,
+          "slowest_ns": 17870.0,
+          "median_ns": 11140.0,
+          "mean_ns": 11820.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_braking_lookahead",
+          "fastest_ns": 2165.0,
+          "slowest_ns": 9041.0,
+          "median_ns": 2207.0,
+          "mean_ns": 2294.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_clear",
+          "fastest_ns": 1218.0,
+          "slowest_ns": 1853.0,
+          "median_ns": 1239.0,
+          "mean_ns": 1323.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "trajectory",
+          "name": "blend_and_time_cartesian_path",
+          "fastest_ns": 414500.0,
+          "slowest_ns": 519500.0,
+          "median_ns": 438900.0,
+          "mean_ns": 445400.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "follow_trajectory_1khz",
+          "fastest_ns": 521700.0,
+          "slowest_ns": 684100.0,
+          "median_ns": 563600.0,
+          "mean_ns": 567700.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Cubic",
+          "fastest_ns": 14580.0,
+          "slowest_ns": 24370.0,
+          "median_ns": 14740.0,
+          "mean_ns": 15780.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / MinimumJerk",
+          "fastest_ns": 19290.0,
+          "slowest_ns": 25040.0,
+          "median_ns": 19450.0,
+          "mean_ns": 20360.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / SCurve",
+          "fastest_ns": 22990.0,
+          "slowest_ns": 34490.0,
+          "median_ns": 23120.0,
+          "mean_ns": 23880.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Trapezoidal",
+          "fastest_ns": 15700.0,
+          "slowest_ns": 20120.0,
+          "median_ns": 15870.0,
+          "mean_ns": 16940.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "sample_quintic_1khz",
+          "fastest_ns": 675500.0,
+          "slowest_ns": 1778000.0,
+          "median_ns": 734800.0,
+          "mean_ns": 772500.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_blend_1khz",
+          "fastest_ns": 17660.0,
+          "slowest_ns": 26160.0,
+          "median_ns": 17790.0,
+          "mean_ns": 18850.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_passthrough",
+          "fastest_ns": 53.03,
+          "slowest_ns": 76.49,
+          "median_ns": 53.7,
+          "mean_ns": 57.17,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_replace",
+          "fastest_ns": 33.52,
+          "slowest_ns": 44.91,
+          "median_ns": 41.97,
+          "mean_ns": 39.74,
+          "samples": 100,
+          "iters": 12800
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_temporal_ensemble",
+          "fastest_ns": 194.9,
+          "slowest_ns": 1222.0,
+          "median_ns": 243.8,
+          "mean_ns": 245.8,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "policy_rl",
+          "name": "cartesian_action_vla",
+          "fastest_ns": 916.1,
+          "slowest_ns": 1218.0,
+          "median_ns": 937.1,
+          "mean_ns": 999.9,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "policy_rl",
+          "name": "chunk_policy_infer_4_3_2",
+          "fastest_ns": 1582.0,
+          "slowest_ns": 12330.0,
+          "median_ns": 1665.0,
+          "mean_ns": 2103.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_action_delta",
+          "fastest_ns": 200.1,
+          "slowest_ns": 379.8,
+          "median_ns": 202.7,
+          "mean_ns": 214.1,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_reach_observation",
+          "fastest_ns": 33.19,
+          "slowest_ns": 44.25,
+          "median_ns": 33.84,
+          "mean_ns": 35.66,
+          "samples": 100,
+          "iters": 12800
+        },
+        {
+          "group": "policy_rl",
+          "name": "policy_infer_linear_24_6",
+          "fastest_ns": 1426.0,
+          "slowest_ns": 1895.0,
+          "median_ns": 1458.0,
+          "mean_ns": 1569.0,
+          "samples": 100,
+          "iters": 400
+        }
+      ]
+    },
+    {
+      "schema": 1,
+      "label": "macos-x64",
+      "runner": "macos-15-intel",
+      "os": "Darwin sjc20-av659-569f6c78-d8cd-4753-b79f-63071b7648d5-0EE4A336531F.local 24.6.0 Darwin Kernel Version 24.6.0: Sun Oct 11 23:36:58 PDT 2026; root:xnu-11417.140.69.713.47~2/RELEASE_X86_64 x86_64",
+      "arch": "x86_64",
+      "cpu": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "commit": "f5ff087582bf5cfe9cd25887ab5a0b542a296e71",
+      "version": "0.10.0",
+      "generated_at": "2026-12-12T12:57:04Z",
+      "results": [
+        {
+          "group": "collision",
+          "name": "check_configuration_scene",
+          "fastest_ns": 1484.0,
+          "slowest_ns": 11210.0,
+          "median_ns": 1502.0,
+          "mean_ns": 2012.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "collision",
+          "name": "check_configuration_self",
+          "fastest_ns": 778.5,
+          "slowest_ns": 1654.0,
+          "median_ns": 784.1,
+          "mean_ns": 793.2,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "collision",
+          "name": "is_configuration_collision_free_scene",
+          "fastest_ns": 1551.0,
+          "slowest_ns": 4453.0,
+          "median_ns": 1565.0,
+          "mean_ns": 1659.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "collision",
+          "name": "is_segment_collision_free_scene",
+          "fastest_ns": 110100.0,
+          "slowest_ns": 242300.0,
+          "median_ns": 112200.0,
+          "mean_ns": 120900.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_hold_brake",
+          "fastest_ns": 1048.0,
+          "slowest_ns": 27190.0,
+          "median_ns": 1063.0,
+          "mean_ns": 1434.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_model_based",
+          "fastest_ns": 1074.0,
+          "slowest_ns": 3889.0,
+          "median_ns": 1102.0,
+          "mean_ns": 1385.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_pd",
+          "fastest_ns": 168.7,
+          "slowest_ns": 417.3,
+          "median_ns": 170.6,
+          "mean_ns": 180.2,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "controller",
+          "name": "controller_position_rate_limited",
+          "fastest_ns": 228.4,
+          "slowest_ns": 687.5,
+          "median_ns": 230.7,
+          "mean_ns": 249.3,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "body_jacobian",
+          "fastest_ns": 749.5,
+          "slowest_ns": 39410.0,
+          "median_ns": 924.0,
+          "mean_ns": 1963.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "coriolis_matrix",
+          "fastest_ns": 3681.0,
+          "slowest_ns": 29860.0,
+          "median_ns": 5144.0,
+          "mean_ns": 5624.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "differential_ik",
+          "fastest_ns": 1271.0,
+          "slowest_ns": 7735.0,
+          "median_ns": 1687.0,
+          "mean_ns": 1931.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_dynamics",
+          "fastest_ns": 2066.0,
+          "slowest_ns": 8821.0,
+          "median_ns": 3285.0,
+          "mean_ns": 3498.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_frames",
+          "fastest_ns": 776.5,
+          "slowest_ns": 5142.0,
+          "median_ns": 901.5,
+          "mean_ns": 942.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_kinematics",
+          "fastest_ns": 514.6,
+          "slowest_ns": 4205.0,
+          "median_ns": 773.5,
+          "mean_ns": 828.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "geometric_jacobian",
+          "fastest_ns": 551.3,
+          "slowest_ns": 916.8,
+          "median_ns": 726.9,
+          "mean_ns": 699.6,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "gravity_compensation",
+          "fastest_ns": 1001.0,
+          "slowest_ns": 3894.0,
+          "median_ns": 1364.0,
+          "mean_ns": 1291.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "inertial_regressor",
+          "fastest_ns": 4707.0,
+          "slowest_ns": 21200.0,
+          "median_ns": 6960.0,
+          "mean_ns": 7207.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_dynamics",
+          "fastest_ns": 1345.0,
+          "slowest_ns": 18670.0,
+          "median_ns": 1573.0,
+          "mean_ns": 1837.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_kinematics_dls",
+          "fastest_ns": 17960.0,
+          "slowest_ns": 61940.0,
+          "median_ns": 25610.0,
+          "mean_ns": 26520.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "mass_matrix",
+          "fastest_ns": 1360.0,
+          "slowest_ns": 2793.0,
+          "median_ns": 1370.0,
+          "mean_ns": 1564.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_raw_check",
+          "fastest_ns": 1182.0,
+          "slowest_ns": 12740.0,
+          "median_ns": 1416.0,
+          "mean_ns": 1637.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_with_monitor",
+          "fastest_ns": 1154.0,
+          "slowest_ns": 5489.0,
+          "median_ns": 1410.0,
+          "mean_ns": 1458.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "planning",
+          "name": "plan / AStar",
+          "fastest_ns": 12660000.0,
+          "slowest_ns": 21840000.0,
+          "median_ns": 14610000.0,
+          "mean_ns": 15300000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Direct",
+          "fastest_ns": 13390.0,
+          "slowest_ns": 40310.0,
+          "median_ns": 13500.0,
+          "mean_ns": 14080.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / PathOptimizer",
+          "fastest_ns": 25650000.0,
+          "slowest_ns": 95160000.0,
+          "median_ns": 26700000.0,
+          "mean_ns": 28430000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Prm",
+          "fastest_ns": 59290000.0,
+          "slowest_ns": 110800000.0,
+          "median_ns": 65120000.0,
+          "mean_ns": 69110000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtConnect",
+          "fastest_ns": 322100.0,
+          "slowest_ns": 665200.0,
+          "median_ns": 344300.0,
+          "mean_ns": 375100.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtStar",
+          "fastest_ns": 4843000.0,
+          "slowest_ns": 9758000.0,
+          "median_ns": 5250000.0,
+          "mean_ns": 5736000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Stomp",
+          "fastest_ns": 16910000.0,
+          "slowest_ns": 26730000.0,
+          "median_ns": 18060000.0,
+          "mean_ns": 18910000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_cartesian",
+          "fastest_ns": 274200.0,
+          "slowest_ns": 480600.0,
+          "median_ns": 281000.0,
+          "mean_ns": 301300.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_constrained_rrt_connect",
+          "fastest_ns": 273400.0,
+          "slowest_ns": 495000.0,
+          "median_ns": 310200.0,
+          "mean_ns": 341600.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_pose_goal",
+          "fastest_ns": 21840.0,
+          "slowest_ns": 80240.0,
+          "median_ns": 26600.0,
+          "mean_ns": 30480.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_braking_lookahead",
+          "fastest_ns": 4254.0,
+          "slowest_ns": 21520.0,
+          "median_ns": 4279.0,
+          "mean_ns": 4463.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_clear",
+          "fastest_ns": 2420.0,
+          "slowest_ns": 2504.0,
+          "median_ns": 2434.0,
+          "mean_ns": 2437.0,
+          "samples": 100,
+          "iters": 200
+        },
+        {
+          "group": "trajectory",
+          "name": "blend_and_time_cartesian_path",
+          "fastest_ns": 803200.0,
+          "slowest_ns": 1480000.0,
+          "median_ns": 1184000.0,
+          "mean_ns": 1131000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "follow_trajectory_1khz",
+          "fastest_ns": 717000.0,
+          "slowest_ns": 1267000.0,
+          "median_ns": 999700.0,
+          "mean_ns": 965900.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Cubic",
+          "fastest_ns": 43270.0,
+          "slowest_ns": 100800.0,
+          "median_ns": 46820.0,
+          "mean_ns": 54750.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / MinimumJerk",
+          "fastest_ns": 54650.0,
+          "slowest_ns": 111400.0,
+          "median_ns": 59820.0,
+          "mean_ns": 77390.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / SCurve",
+          "fastest_ns": 59600.0,
+          "slowest_ns": 130200.0,
+          "median_ns": 68900.0,
+          "mean_ns": 79050.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Trapezoidal",
+          "fastest_ns": 44540.0,
+          "slowest_ns": 153500.0,
+          "median_ns": 90060.0,
+          "mean_ns": 77380.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "sample_quintic_1khz",
+          "fastest_ns": 595500.0,
+          "slowest_ns": 2831000.0,
+          "median_ns": 708300.0,
+          "mean_ns": 801200.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_blend_1khz",
+          "fastest_ns": 37370.0,
+          "slowest_ns": 44400.0,
+          "median_ns": 38040.0,
+          "mean_ns": 38120.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_passthrough",
+          "fastest_ns": 119.2,
+          "slowest_ns": 126.1,
+          "median_ns": 122.4,
+          "mean_ns": 122.4,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_replace",
+          "fastest_ns": 53.74,
+          "slowest_ns": 11330.0,
+          "median_ns": 56.74,
+          "mean_ns": 209.3,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_temporal_ensemble",
+          "fastest_ns": 378.3,
+          "slowest_ns": 414.9,
+          "median_ns": 381.1,
+          "mean_ns": 381.8,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "policy_rl",
+          "name": "cartesian_action_vla",
+          "fastest_ns": 1613.0,
+          "slowest_ns": 3582.0,
+          "median_ns": 1623.0,
+          "mean_ns": 1646.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "policy_rl",
+          "name": "chunk_policy_infer_4_3_2",
+          "fastest_ns": 4350.0,
+          "slowest_ns": 20650.0,
+          "median_ns": 4459.0,
+          "mean_ns": 4726.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_action_delta",
+          "fastest_ns": 572.3,
+          "slowest_ns": 586.6,
+          "median_ns": 577.6,
+          "mean_ns": 578.1,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_reach_observation",
+          "fastest_ns": 99.24,
+          "slowest_ns": 355.3,
+          "median_ns": 100.1,
+          "mean_ns": 103.4,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "policy_rl",
+          "name": "policy_infer_linear_24_6",
+          "fastest_ns": 3998.0,
+          "slowest_ns": 5103.0,
+          "median_ns": 4110.0,
+          "mean_ns": 4139.0,
+          "samples": 100,
+          "iters": 100
+        }
+      ]
+    },
+    {
+      "schema": 1,
+      "label": "windows-arm64",
+      "runner": "windows-11-arm",
+      "os": "MINGW64_NT-10.0-26200-ARM64 runnervmv7oql 3.6.12-d25c02bd.x86_64 2026-11-13 15:51 UTC x86_64 Msys",
+      "arch": "x86_64",
+      "cpu": "Cobalt 200",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "commit": "f5ff087582bf5cfe9cd25887ab5a0b542a296e71",
+      "version": "0.10.0",
+      "generated_at": "2026-12-12T12:56:24Z",
+      "results": [
+        {
+          "group": "collision",
+          "name": "check_configuration_scene",
+          "fastest_ns": 1099.0,
+          "slowest_ns": 19590.0,
+          "median_ns": 1199.0,
+          "mean_ns": 1531.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "collision",
+          "name": "check_configuration_self",
+          "fastest_ns": 571.5,
+          "slowest_ns": 762.1,
+          "median_ns": 574.6,
+          "mean_ns": 576.9,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "collision",
+          "name": "is_configuration_collision_free_scene",
+          "fastest_ns": 1162.0,
+          "slowest_ns": 2237.0,
+          "median_ns": 1168.0,
+          "mean_ns": 1179.0,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "collision",
+          "name": "is_segment_collision_free_scene",
+          "fastest_ns": 86090.0,
+          "slowest_ns": 106100.0,
+          "median_ns": 86290.0,
+          "mean_ns": 86760.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_hold_brake",
+          "fastest_ns": 655.9,
+          "slowest_ns": 893.4,
+          "median_ns": 662.1,
+          "mean_ns": 664.9,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_model_based",
+          "fastest_ns": 680.9,
+          "slowest_ns": 2174.0,
+          "median_ns": 687.1,
+          "mean_ns": 699.6,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_pd",
+          "fastest_ns": 64.53,
+          "slowest_ns": 78.98,
+          "median_ns": 64.92,
+          "mean_ns": 64.9,
+          "samples": 100,
+          "iters": 25600
+        },
+        {
+          "group": "controller",
+          "name": "controller_position_rate_limited",
+          "fastest_ns": 102.8,
+          "slowest_ns": 111.4,
+          "median_ns": 109.8,
+          "mean_ns": 109.0,
+          "samples": 100,
+          "iters": 12800
+        },
+        {
+          "group": "kinematics",
+          "name": "body_jacobian",
+          "fastest_ns": 399.6,
+          "slowest_ns": 24490.0,
+          "median_ns": 499.6,
+          "mean_ns": 703.6,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "coriolis_matrix",
+          "fastest_ns": 2999.0,
+          "slowest_ns": 22090.0,
+          "median_ns": 3099.0,
+          "mean_ns": 3242.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "differential_ik",
+          "fastest_ns": 749.6,
+          "slowest_ns": 762.1,
+          "median_ns": 755.9,
+          "mean_ns": 754.6,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_dynamics",
+          "fastest_ns": 1549.0,
+          "slowest_ns": 2149.0,
+          "median_ns": 1562.0,
+          "mean_ns": 1565.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_frames",
+          "fastest_ns": 368.4,
+          "slowest_ns": 484.0,
+          "median_ns": 371.5,
+          "mean_ns": 372.7,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_kinematics",
+          "fastest_ns": 365.3,
+          "slowest_ns": 487.1,
+          "median_ns": 368.4,
+          "mean_ns": 370.0,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "kinematics",
+          "name": "geometric_jacobian",
+          "fastest_ns": 405.9,
+          "slowest_ns": 505.9,
+          "median_ns": 405.9,
+          "mean_ns": 408.0,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "kinematics",
+          "name": "gravity_compensation",
+          "fastest_ns": 630.9,
+          "slowest_ns": 2037.0,
+          "median_ns": 637.1,
+          "mean_ns": 667.1,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "inertial_regressor",
+          "fastest_ns": 4999.0,
+          "slowest_ns": 8299.0,
+          "median_ns": 5049.0,
+          "mean_ns": 5087.0,
+          "samples": 100,
+          "iters": 200
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_dynamics",
+          "fastest_ns": 624.6,
+          "slowest_ns": 637.1,
+          "median_ns": 630.9,
+          "mean_ns": 631.8,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_kinematics_dls",
+          "fastest_ns": 12890.0,
+          "slowest_ns": 16890.0,
+          "median_ns": 12990.0,
+          "mean_ns": 13080.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "mass_matrix",
+          "fastest_ns": 974.6,
+          "slowest_ns": 1124.0,
+          "median_ns": 980.9,
+          "mean_ns": 984.5,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_raw_check",
+          "fastest_ns": 571.5,
+          "slowest_ns": 690.3,
+          "median_ns": 574.6,
+          "mean_ns": 574.3,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_with_monitor",
+          "fastest_ns": 571.5,
+          "slowest_ns": 680.9,
+          "median_ns": 574.6,
+          "mean_ns": 576.1,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "planning",
+          "name": "plan / AStar",
+          "fastest_ns": 8384000.0,
+          "slowest_ns": 9287000.0,
+          "median_ns": 8442000.0,
+          "mean_ns": 8465000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Direct",
+          "fastest_ns": 8849.0,
+          "slowest_ns": 10740.0,
+          "median_ns": 8899.0,
+          "mean_ns": 8938.0,
+          "samples": 100,
+          "iters": 200
+        },
+        {
+          "group": "planning",
+          "name": "plan / PathOptimizer",
+          "fastest_ns": 18160000.0,
+          "slowest_ns": 18650000.0,
+          "median_ns": 18190000.0,
+          "mean_ns": 18210000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Prm",
+          "fastest_ns": 39190000.0,
+          "slowest_ns": 40160000.0,
+          "median_ns": 39300000.0,
+          "mean_ns": 39340000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtConnect",
+          "fastest_ns": 205800.0,
+          "slowest_ns": 224500.0,
+          "median_ns": 206100.0,
+          "mean_ns": 206900.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtStar",
+          "fastest_ns": 2864000.0,
+          "slowest_ns": 3256000.0,
+          "median_ns": 2870000.0,
+          "mean_ns": 2879000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Stomp",
+          "fastest_ns": 13980000.0,
+          "slowest_ns": 14270000.0,
+          "median_ns": 14030000.0,
+          "mean_ns": 14040000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_cartesian",
+          "fastest_ns": 173700.0,
+          "slowest_ns": 271400.0,
+          "median_ns": 174100.0,
+          "mean_ns": 175800.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_constrained_rrt_connect",
+          "fastest_ns": 183400.0,
+          "slowest_ns": 217400.0,
+          "median_ns": 184100.0,
+          "mean_ns": 186000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_pose_goal",
+          "fastest_ns": 13390.0,
+          "slowest_ns": 18390.0,
+          "median_ns": 13590.0,
+          "mean_ns": 13640.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_braking_lookahead",
+          "fastest_ns": 2999.0,
+          "slowest_ns": 13490.0,
+          "median_ns": 2999.0,
+          "mean_ns": 3130.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_clear",
+          "fastest_ns": 1674.0,
+          "slowest_ns": 2199.0,
+          "median_ns": 1687.0,
+          "mean_ns": 1689.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "trajectory",
+          "name": "blend_and_time_cartesian_path",
+          "fastest_ns": 456100.0,
+          "slowest_ns": 493200.0,
+          "median_ns": 457200.0,
+          "mean_ns": 459200.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "follow_trajectory_1khz",
+          "fastest_ns": 336300.0,
+          "slowest_ns": 347700.0,
+          "median_ns": 336900.0,
+          "mean_ns": 338000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Cubic",
+          "fastest_ns": 15790.0,
+          "slowest_ns": 19590.0,
+          "median_ns": 15890.0,
+          "mean_ns": 15980.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / MinimumJerk",
+          "fastest_ns": 22090.0,
+          "slowest_ns": 25790.0,
+          "median_ns": 22190.0,
+          "mean_ns": 22270.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / SCurve",
+          "fastest_ns": 26390.0,
+          "slowest_ns": 29890.0,
+          "median_ns": 26490.0,
+          "mean_ns": 26580.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Trapezoidal",
+          "fastest_ns": 16690.0,
+          "slowest_ns": 20090.0,
+          "median_ns": 16790.0,
+          "mean_ns": 16790.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "sample_quintic_1khz",
+          "fastest_ns": 329700.0,
+          "slowest_ns": 463000.0,
+          "median_ns": 331300.0,
+          "mean_ns": 333800.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_blend_1khz",
+          "fastest_ns": 24390.0,
+          "slowest_ns": 30090.0,
+          "median_ns": 24490.0,
+          "mean_ns": 24570.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_passthrough",
+          "fastest_ns": 46.56,
+          "slowest_ns": 56.33,
+          "median_ns": 46.56,
+          "mean_ns": 46.82,
+          "samples": 100,
+          "iters": 25600
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_replace",
+          "fastest_ns": 42.65,
+          "slowest_ns": 43.44,
+          "median_ns": 43.04,
+          "mean_ns": 42.96,
+          "samples": 100,
+          "iters": 25600
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_temporal_ensemble",
+          "fastest_ns": 299.6,
+          "slowest_ns": 1012.0,
+          "median_ns": 299.6,
+          "mean_ns": 307.1,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "policy_rl",
+          "name": "cartesian_action_vla",
+          "fastest_ns": 1024.0,
+          "slowest_ns": 1362.0,
+          "median_ns": 1030.0,
+          "mean_ns": 1036.0,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "policy_rl",
+          "name": "chunk_policy_infer_4_3_2",
+          "fastest_ns": 2224.0,
+          "slowest_ns": 2887.0,
+          "median_ns": 2374.0,
+          "mean_ns": 2373.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_action_delta",
+          "fastest_ns": 177.8,
+          "slowest_ns": 180.9,
+          "median_ns": 179.3,
+          "mean_ns": 179.1,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_reach_observation",
+          "fastest_ns": 29.57,
+          "slowest_ns": 39.53,
+          "median_ns": 29.96,
+          "mean_ns": 30.07,
+          "samples": 100,
+          "iters": 51200
+        },
+        {
+          "group": "policy_rl",
+          "name": "policy_infer_linear_24_6",
+          "fastest_ns": 2024.0,
+          "slowest_ns": 3274.0,
+          "median_ns": 2174.0,
+          "mean_ns": 2181.0,
+          "samples": 100,
+          "iters": 800
+        }
+      ]
+    },
+    {
+      "schema": 1,
+      "label": "windows-x64",
+      "runner": "windows-latest",
+      "os": "MINGW64_NT-10.0-26100 runnervm97w80 3.6.12-d25c02bd.x86_64 2026-11-13 15:51 UTC x86_64 Msys",
+      "arch": "x86_64",
+      "cpu": "AMD EPYC 9V45 96-Core Processor",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "commit": "f5ff087582bf5cfe9cd25887ab5a0b542a296e71",
+      "version": "0.10.0",
+      "generated_at": "2026-12-12T12:56:15Z",
+      "results": [
+        {
+          "group": "collision",
+          "name": "check_configuration_scene",
+          "fastest_ns": 799.7,
+          "slowest_ns": 16890.0,
+          "median_ns": 799.7,
+          "mean_ns": 972.7,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "collision",
+          "name": "check_configuration_self",
+          "fastest_ns": 393.5,
+          "slowest_ns": 396.6,
+          "median_ns": 396.6,
+          "mean_ns": 395.5,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "collision",
+          "name": "is_configuration_collision_free_scene",
+          "fastest_ns": 806.0,
+          "slowest_ns": 1606.0,
+          "median_ns": 818.5,
+          "mean_ns": 830.6,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "collision",
+          "name": "is_segment_collision_free_scene",
+          "fastest_ns": 59090.0,
+          "slowest_ns": 78590.0,
+          "median_ns": 59390.0,
+          "mean_ns": 60240.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_hold_brake",
+          "fastest_ns": 434.1,
+          "slowest_ns": 1043.0,
+          "median_ns": 437.2,
+          "mean_ns": 443.9,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_model_based",
+          "fastest_ns": 481.0,
+          "slowest_ns": 768.5,
+          "median_ns": 484.1,
+          "mean_ns": 490.9,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "controller",
+          "name": "controller_effort_pd",
+          "fastest_ns": 79.45,
+          "slowest_ns": 132.5,
+          "median_ns": 80.23,
+          "mean_ns": 81.12,
+          "samples": 100,
+          "iters": 12800
+        },
+        {
+          "group": "controller",
+          "name": "controller_position_rate_limited",
+          "fastest_ns": 88.05,
+          "slowest_ns": 161.4,
+          "median_ns": 88.83,
+          "mean_ns": 89.24,
+          "samples": 100,
+          "iters": 12800
+        },
+        {
+          "group": "kinematics",
+          "name": "body_jacobian",
+          "fastest_ns": 199.7,
+          "slowest_ns": 20290.0,
+          "median_ns": 299.7,
+          "mean_ns": 489.7,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "coriolis_matrix",
+          "fastest_ns": 1499.0,
+          "slowest_ns": 20490.0,
+          "median_ns": 1599.0,
+          "mean_ns": 1799.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "differential_ik",
+          "fastest_ns": 481.0,
+          "slowest_ns": 1127.0,
+          "median_ns": 496.6,
+          "mean_ns": 516.2,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_dynamics",
+          "fastest_ns": 962.2,
+          "slowest_ns": 2243.0,
+          "median_ns": 968.5,
+          "mean_ns": 1007.0,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_frames",
+          "fastest_ns": 240.3,
+          "slowest_ns": 493.5,
+          "median_ns": 241.9,
+          "mean_ns": 244.5,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "kinematics",
+          "name": "forward_kinematics",
+          "fastest_ns": 227.8,
+          "slowest_ns": 229.4,
+          "median_ns": 229.4,
+          "mean_ns": 228.6,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "kinematics",
+          "name": "geometric_jacobian",
+          "fastest_ns": 237.2,
+          "slowest_ns": 531.0,
+          "median_ns": 238.8,
+          "mean_ns": 243.9,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "kinematics",
+          "name": "gravity_compensation",
+          "fastest_ns": 393.5,
+          "slowest_ns": 887.2,
+          "median_ns": 396.6,
+          "mean_ns": 401.8,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "kinematics",
+          "name": "inertial_regressor",
+          "fastest_ns": 2974.0,
+          "slowest_ns": 6349.0,
+          "median_ns": 2999.0,
+          "mean_ns": 3039.0,
+          "samples": 100,
+          "iters": 400
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_dynamics",
+          "fastest_ns": 390.3,
+          "slowest_ns": 393.5,
+          "median_ns": 390.3,
+          "mean_ns": 391.8,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "kinematics",
+          "name": "inverse_kinematics_dls",
+          "fastest_ns": 8499.0,
+          "slowest_ns": 24090.0,
+          "median_ns": 8599.0,
+          "mean_ns": 8799.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "kinematics",
+          "name": "mass_matrix",
+          "fastest_ns": 621.6,
+          "slowest_ns": 1243.0,
+          "median_ns": 624.7,
+          "mean_ns": 631.3,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_raw_check",
+          "fastest_ns": 399.7,
+          "slowest_ns": 17190.0,
+          "median_ns": 399.7,
+          "mean_ns": 604.7,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "monitor",
+          "name": "monitor_overhead_with_monitor",
+          "fastest_ns": 393.5,
+          "slowest_ns": 399.7,
+          "median_ns": 396.6,
+          "mean_ns": 396.3,
+          "samples": 100,
+          "iters": 3200
+        },
+        {
+          "group": "planning",
+          "name": "plan / AStar",
+          "fastest_ns": 6076000.0,
+          "slowest_ns": 7807000.0,
+          "median_ns": 6286000.0,
+          "mean_ns": 6307000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Direct",
+          "fastest_ns": 6599.0,
+          "slowest_ns": 9949.0,
+          "median_ns": 6649.0,
+          "mean_ns": 6671.0,
+          "samples": 100,
+          "iters": 200
+        },
+        {
+          "group": "planning",
+          "name": "plan / PathOptimizer",
+          "fastest_ns": 12740000.0,
+          "slowest_ns": 16380000.0,
+          "median_ns": 12900000.0,
+          "mean_ns": 13050000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Prm",
+          "fastest_ns": 30370000.0,
+          "slowest_ns": 40170000.0,
+          "median_ns": 32130000.0,
+          "mean_ns": 32110000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtConnect",
+          "fastest_ns": 153600.0,
+          "slowest_ns": 185400.0,
+          "median_ns": 154300.0,
+          "mean_ns": 156500.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / RrtStar",
+          "fastest_ns": 2771000.0,
+          "slowest_ns": 3384000.0,
+          "median_ns": 2823000.0,
+          "mean_ns": 2830000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan / Stomp",
+          "fastest_ns": 8194000.0,
+          "slowest_ns": 9336000.0,
+          "median_ns": 8488000.0,
+          "mean_ns": 8496000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_cartesian",
+          "fastest_ns": 140500.0,
+          "slowest_ns": 184300.0,
+          "median_ns": 141000.0,
+          "mean_ns": 143000.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_constrained_rrt_connect",
+          "fastest_ns": 124400.0,
+          "slowest_ns": 171600.0,
+          "median_ns": 125000.0,
+          "mean_ns": 127700.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "planning",
+          "name": "plan_pose_goal",
+          "fastest_ns": 9499.0,
+          "slowest_ns": 15890.0,
+          "median_ns": 9599.0,
+          "mean_ns": 9706.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_braking_lookahead",
+          "fastest_ns": 2299.0,
+          "slowest_ns": 32090.0,
+          "median_ns": 2299.0,
+          "mean_ns": 2631.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "safety",
+          "name": "safety_shield_clear",
+          "fastest_ns": 1312.0,
+          "slowest_ns": 1349.0,
+          "median_ns": 1331.0,
+          "mean_ns": 1331.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "trajectory",
+          "name": "blend_and_time_cartesian_path",
+          "fastest_ns": 384500.0,
+          "slowest_ns": 458200.0,
+          "median_ns": 387400.0,
+          "mean_ns": 392600.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "follow_trajectory_1khz",
+          "fastest_ns": 419700.0,
+          "slowest_ns": 760700.0,
+          "median_ns": 422700.0,
+          "mean_ns": 430700.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Cubic",
+          "fastest_ns": 11590.0,
+          "slowest_ns": 12290.0,
+          "median_ns": 11790.0,
+          "mean_ns": 11830.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / MinimumJerk",
+          "fastest_ns": 14890.0,
+          "slowest_ns": 26690.0,
+          "median_ns": 14990.0,
+          "mean_ns": 15230.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / SCurve",
+          "fastest_ns": 17890.0,
+          "slowest_ns": 27790.0,
+          "median_ns": 17890.0,
+          "mean_ns": 18160.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "parameterize_profile / Trapezoidal",
+          "fastest_ns": 13090.0,
+          "slowest_ns": 26390.0,
+          "median_ns": 13190.0,
+          "mean_ns": 13410.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "sample_quintic_1khz",
+          "fastest_ns": 416600.0,
+          "slowest_ns": 536600.0,
+          "median_ns": 421600.0,
+          "mean_ns": 427200.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_blend_1khz",
+          "fastest_ns": 14390.0,
+          "slowest_ns": 22990.0,
+          "median_ns": 14490.0,
+          "mean_ns": 14660.0,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "trajectory",
+          "name": "setpoint_mux_passthrough",
+          "fastest_ns": 49.37,
+          "slowest_ns": 150.5,
+          "median_ns": 50.16,
+          "mean_ns": 52.75,
+          "samples": 100,
+          "iters": 25600
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_replace",
+          "fastest_ns": 99.77,
+          "slowest_ns": 13890.0,
+          "median_ns": 99.77,
+          "mean_ns": 247.7,
+          "samples": 100,
+          "iters": 100
+        },
+        {
+          "group": "policy_rl",
+          "name": "action_chunk_temporal_ensemble",
+          "fastest_ns": 148.2,
+          "slowest_ns": 233.3,
+          "median_ns": 148.9,
+          "mean_ns": 150.8,
+          "samples": 100,
+          "iters": 12800
+        },
+        {
+          "group": "policy_rl",
+          "name": "cartesian_action_vla",
+          "fastest_ns": 787.2,
+          "slowest_ns": 931.0,
+          "median_ns": 793.5,
+          "mean_ns": 794.3,
+          "samples": 100,
+          "iters": 1600
+        },
+        {
+          "group": "policy_rl",
+          "name": "chunk_policy_infer_4_3_2",
+          "fastest_ns": 1887.0,
+          "slowest_ns": 1974.0,
+          "median_ns": 1937.0,
+          "mean_ns": 1932.0,
+          "samples": 100,
+          "iters": 800
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_action_delta",
+          "fastest_ns": 199.7,
+          "slowest_ns": 431.0,
+          "median_ns": 199.7,
+          "mean_ns": 204.2,
+          "samples": 100,
+          "iters": 6400
+        },
+        {
+          "group": "policy_rl",
+          "name": "joint_reach_observation",
+          "fastest_ns": 29.65,
+          "slowest_ns": 90.39,
+          "median_ns": 30.04,
+          "mean_ns": 30.68,
+          "samples": 100,
+          "iters": 51200
+        },
+        {
+          "group": "policy_rl",
+          "name": "policy_infer_linear_24_6",
+          "fastest_ns": 1712.0,
+          "slowest_ns": 3462.0,
+          "median_ns": 1749.0,
+          "mean_ns": 1789.0,
+          "samples": 100,
+          "iters": 800
+        }
+      ]
+    }
+  ]
+}

@@ -1,8 +1,16 @@
 [package]
 name = "repose-cli"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
-publish = false
+description = "Create a Repose robot application with a simulated SO-ARM100 or a hardware bridge"
+license = "Apache-2.0"
+repository = "https://github.com/ReposeRobotics/repose"
+homepage = "https://getrepose.dev/get-started"
+
+[dependencies]
+liquid = "0.26.11"
+tempfile = "3"
+toml = { version = "1", default-features = false, features = ["parse", "std", "serde"] }
 
 [[bin]]
 name = "repose"

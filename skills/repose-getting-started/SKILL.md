@@ -15,9 +15,7 @@ description: >-
 For a first simulated app (Linux or macOS, Rust 1.98+, Python 3 with venv and pip):
 
 ```sh
-cargo install cargo-generate --locked
-git clone https://github.com/ReposeRobotics/repose.git
-cargo install --path repose/tools/repose-cli
+cargo install repose-cli
 repose new my_robot   # run outside the Repose workspace
 cd my_robot
 cargo run

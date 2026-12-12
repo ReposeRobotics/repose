@@ -13,13 +13,14 @@ fmt:
 lint:
     cargo fmt --all -- --check
     cargo fmt --manifest-path tools/repose-cli/Cargo.toml -- --check
-    cargo clippy --manifest-path tools/repose-cli/Cargo.toml -- --deny warnings
+    cargo clippy --manifest-path tools/repose-cli/Cargo.toml --all-targets -- --deny warnings
     cargo clippy --workspace --all-targets --features std -- --deny warnings
     cargo clippy --workspace --lib --no-default-features -- --deny warnings
     cargo clippy --workspace --all-targets --features std,cu29/reflect -- --deny warnings
 
 # Run unit tests (std + no_std) with nextest, doctests, and benchmark script tests.
 test:
+    cargo test --manifest-path tools/repose-cli/Cargo.toml
     cargo nextest run --workspace --features std
     cargo nextest run --workspace --no-default-features
     cargo test --workspace --doc --features std

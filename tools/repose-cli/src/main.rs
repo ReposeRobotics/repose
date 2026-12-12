@@ -2,7 +2,9 @@
 //!
 //! The template (and the bridges it depends on) lives in
 //! `ReposeRobotics/repose-bridges`; this command only checks prerequisites and
-//! runs `cargo generate` with sensible defaults.
+//! renders the selected profile from the requested Git branch.
+
+mod template;
 
 use std::env;
 use std::io;
@@ -92,8 +94,6 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
             ROBOTS.join(", ")
         )));
     }
-    // Lowercase only: cargo-generate would otherwise rename the directory
-    // (`myRobot` -> `my-robot`) and the printed `cd` would be wrong.
     let valid_name = name.starts_with(|c: char| c.is_ascii_lowercase())
         && name
             .chars()
@@ -116,11 +116,6 @@ fn create(args: &NewArgs) -> io::Result<()> {
     if Path::new(&args.name).try_exists()? {
         return Err(io::Error::other(format!("{} already exists", args.name)));
     }
-    if !succeeds(Command::new("cargo").args(["generate", "--version"])) {
-        return Err(io::Error::other(
-            "cargo-generate is missing; install it with `cargo install cargo-generate --locked`",
-        ));
-    }
     if args.robot == "so_arm"
         && !succeeds(Command::new("python3").args(["-c", "import venv, ensurepip"]))
     {
@@ -128,30 +123,7 @@ fn create(args: &NewArgs) -> io::Result<()> {
             "the simulator needs Python 3 with venv and pip (e.g. `apt install python3-venv`)",
         ));
     }
-    let mut generate = Command::new("cargo");
-    generate.args([
-        "generate",
-        "--git",
-        TEMPLATE_REPO,
-        TEMPLATE_PATH,
-        "--branch",
-        &args.branch,
-        "--name",
-        &args.name,
-        // Keep the directory exactly as validated above.
-        "--force",
-        "--define",
-        &format!("robot={}", args.robot),
-    ]);
-    // The simulator has a fixed local address; hardware profiles still ask for theirs.
-    if args.robot == "so_arm" {
-        generate.arg("--silent");
-    }
-    if !generate.status()?.success() {
-        return Err(io::Error::other(
-            "template generation failed; check network access to github.com",
-        ));
-    }
+    template::generate(args)?;
     println!();
     if args.robot == "so_arm" {
         println!(

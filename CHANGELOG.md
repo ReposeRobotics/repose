@@ -10,9 +10,11 @@ may be breaking.
 ### Added
 
 - `repose new <name> [--robot so_arm|ur5e|igus_rebel]` (`tools/repose-cli`,
-  install with `cargo install --path tools/repose-cli`) creates a robot app from
+  install with `cargo install repose-cli`) creates a robot app from
   the separate repose-bridges template. The default simulated SO-ARM100 runs with
-  a plain `cargo run`.
+  a plain `cargo run`. The standard profiles use Git and Liquid directly, keeping
+  the general-purpose generator out of the CLI build. Custom template hooks
+  still run through `cargo-generate` on demand.
 
 - Benchmark performance tracking over time (`.github/workflows/benchmarks.yml`,
   `.github/scripts/bench_history.py`, `bench_stats.py`, `bench_report.py`, and

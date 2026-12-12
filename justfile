@@ -75,7 +75,7 @@ bare-metal:
 
 # Run the divan benchmarks (kinematics, dynamics, collision, planning, trajectory, controller, policy-rl, safety); CI runs them under CodSpeed.
 bench:
-    cargo bench -p repose -p repose-kinematics
+    cargo bench -p repose -p repose-kinematics -p repose-policy-rl
 
 # Build and run the CodSpeed IK benchmarks for repose-kinematics (needs cargo-codspeed).
 # Locally this only validates the benches; CI reports measurements to CodSpeed.
@@ -105,7 +105,7 @@ bench-report out="target/bench-report" source="origin/benchmark-data":
     fi
     echo "report written to {{out}}/report.html"
 
-# Run `cargo bench -p repose` on this machine, append to a local history, and regenerate the trajectory report.
+# Run library and policy benchmarks locally, append to history, and regenerate the report.
 bench-record out="target/bench-history" note="":
     #!/usr/bin/env bash
     set -euo pipefail

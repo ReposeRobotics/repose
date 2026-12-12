@@ -26,9 +26,15 @@ serde = { workspace = true }
 tract-onnx = "0.23.10"
 
 [dev-dependencies]
+divan = { version = "6.0.0", package = "codspeed-divan-compat" }
 cu-spatial-payloads = { workspace = true }
 repose-controller = { version = "0.10.0", path = "../repose_controller", default-features = false }
 ron = "0.12"
+
+[[bench]]
+name = "policy_rl"
+harness = false
+required-features = ["std"]
 
 [features]
 default = ["std"]

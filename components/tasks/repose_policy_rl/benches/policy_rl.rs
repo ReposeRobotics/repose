@@ -14,16 +14,14 @@ use cu29::units::si::length::meter;
 use cu29::units::si::time::second;
 use divan::Bencher;
 use divan::black_box;
-use repose::io::CuGripperCommandPayload;
-use repose::kinematics::CuChainSpec;
-use repose::kinematics::CuJointPosition;
-use repose::kinematics::CuJointPositionsPayload;
-use repose::kinematics::CuJointStatePayload;
-use repose::kinematics::CuJointVelocity;
-use repose::kinematics::CuRobotPreset;
-use repose::kinematics::CuRobotStatus;
-use repose::trajectory::CuFollowStatus;
-use repose::trajectory::CuTrajectoryFollowOutput;
+use repose_io::CuGripperCommandPayload;
+use repose_kinematics::CuChainSpec;
+use repose_kinematics::CuJointPosition;
+use repose_kinematics::CuJointPositionsPayload;
+use repose_kinematics::CuJointStatePayload;
+use repose_kinematics::CuJointVelocity;
+use repose_kinematics::CuRobotPreset;
+use repose_kinematics::CuRobotStatus;
 use repose_policy_rl::CuActionChunkMode;
 use repose_policy_rl::CuActionChunkParams;
 use repose_policy_rl::CuActionChunkTask;
@@ -48,16 +46,15 @@ use repose_policy_rl::CuPolicyParams;
 use repose_policy_rl::CuPolicyStatus;
 use repose_policy_rl::CuPolicyTask;
 use repose_policy_rl::CuRotationEncoding;
+use repose_trajectory::CuFollowStatus;
+use repose_trajectory::CuTrajectoryFollowOutput;
 
 fn main() {
     divan::main();
 }
 
 fn fixture_path(name: &str) -> String {
-    format!(
-        "{}/../../tasks/repose_policy_rl/tests/fixtures/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    )
+    format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
 fn pos(rad: f64) -> CuJointPosition {

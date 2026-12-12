@@ -106,7 +106,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          cargo bench -p repose 2>&1 | tee bench-${{ matrix.label }}.txt
+          cargo bench -p repose -p repose-policy-rl 2>&1 | tee bench-${{ matrix.label }}.txt
       - name: Convert to JSON
         shell: bash
         run: |

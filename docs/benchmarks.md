@@ -41,7 +41,7 @@ trajectory archive below for release-to-release comparisons.
 ## Tracking performance over time
 
 In addition to per-PR CodSpeed simulation, the `Benchmarks (wall-clock)`
-workflow runs `cargo bench -p repose` across six GitHub-hosted runners
+workflow runs `cargo bench -p repose -p repose-policy-rl` across six GitHub-hosted runners
 (`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`, `windows-x64`,
 `windows-arm64`) on every push to `master`, every `v*` release tag, weekly,
 and on manual dispatch. It publishes to the `benchmark-data` branch:

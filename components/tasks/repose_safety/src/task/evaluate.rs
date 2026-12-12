@@ -163,11 +163,19 @@ impl<
 
         let mut jac = [[0.0_f64; N]; 6];
         self.chain.geometric_jacobian(&sp.positions, &mut jac)?;
-        let tcp_speed_mps = [Some(v_cmd), v_meas, v_fd]
+        // Vectors identical to the commanded one give the same TCP speed; skip them.
+        let tcp_speed_mps = [v_meas, v_fd]
             .into_iter()
             .flatten()
+            .filter(|v| *v != v_cmd)
             .map(|v| Self::tcp_speed(&jac, &v))
-            .fold(0.0_f64, |acc, s| if s.is_nan() { s } else { acc.max(s) });
+            .fold(Self::tcp_speed(&jac, &v_cmd), |acc, s| {
+                if acc.is_nan() || s.is_nan() {
+                    f64::NAN
+                } else {
+                    acc.max(s)
+                }
+            });
         let tcp_speed = Velocity::new::<meter_per_second>(tcp_speed_mps);
         hold.tcp_speed = tcp_speed;
 
@@ -214,6 +222,7 @@ impl<
         // thin obstacles or fences on a large single-cycle step.
         if verdict.is_clear()
             && let Some(anchor) = anchor
+            && anchor != sp.positions
         {
             let outcome = self.sweep(&anchor, &sp.positions, &env, false)?;
             if let Some(v) = self.apply_sweep(

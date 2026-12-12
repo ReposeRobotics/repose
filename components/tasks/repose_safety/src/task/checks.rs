@@ -127,7 +127,11 @@ impl<
             .find(|&j| {
                 let limits = self.chain.joints()[j].limits;
                 let max_v = limits.max_velocity().si_value();
-                !limits.contains(sp.positions[j])
+                // Units and finiteness were validated above; only the range remains.
+                let q = sp.positions[j].si_value();
+                let in_range = matches!(limits, CuJointLimits::Continuous { .. })
+                    || (q >= limits.lower().si_value() && q <= limits.upper().si_value());
+                !in_range
                     || !max_v.is_finite()
                     || sp.velocities[j].si_value().abs() > max_v
                     || max_a.is_some_and(|max_a| sp.accelerations[j].si_value().abs() > max_a)

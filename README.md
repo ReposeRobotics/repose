@@ -232,7 +232,8 @@ goal → plan → time → follow → control loop, configured entirely in RON.
 | [Continuous motion and TCP zones](docs/trajectories.md) | Cartesian blending, timing profiles, follower interpolation |
 | [Benchmarks](docs/benchmarks.md) | Method, full results, how to reproduce them |
 | [API conventions](docs/api-conventions.md) | Params structs, constructors, units, visibility |
-| [Versioning](docs/versioning.md) · [Migration 0.8](docs/migration-0.8.md) | Release policy and upgrade notes |
+| [Regulatory positioning](docs/regulatory-positioning.md) | Hardware safety boundary and EU Machinery, AI Act & CRA responsibility matrix |
+| [Versioning](docs/versioning.md) · [Migration 0.8](docs/migration-0.8.md) · [Migration 0.9](docs/migration-0.9.md) | Release policy and upgrade notes |
 
 Using a coding agent? [`skills/`](skills/README.md) has Agent Skills that teach
 it the Repose API, conventions, and RON config shapes.

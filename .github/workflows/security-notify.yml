@@ -1,0 +1,42 @@
+name: Security notification
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Send a synthetic test or check for pending reports
+        type: choice
+        options: [smoke, check]
+        default: smoke
+        required: true
+  push:
+    branches: ['codex/test/discord-security']
+  pull_request:
+    paths:
+      - '.github/workflows/security-notify.yml'
+      - '.github/scripts/*security_notify.py'
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts -p test_security_notify.py
+      - name: Send synthetic report and require Discord receipt
+        if: >-
+          (github.event_name == 'push' && github.event.created && github.run_attempt == 1) ||
+          (github.event_name == 'workflow_dispatch' && inputs.mode == 'smoke')
+        env:
+          DISCORD_SECURITY_WEBHOOK: ${{ secrets.DISCORD_SECURITY_WEBHOOK }}
+        run: python3 .github/scripts/security_notify.py smoke
+      - name: Check private advisory inbox
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'check'
+        env:
+          DISCORD_SECURITY_WEBHOOK: ${{ secrets.DISCORD_SECURITY_WEBHOOK }}
+          ADVISORY_READ_TOKEN: ${{ secrets.ADVISORY_READ_TOKEN }}
+        run: python3 .github/scripts/security_notify.py check

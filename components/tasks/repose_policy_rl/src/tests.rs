@@ -136,6 +136,7 @@ fn params_round_trip_and_typo_rejection() {
     "model": "{}",
     "decimation": 2,
     "previous_action": true,
+    "model_hash": "ff5497b2f498af2094e5c6b22424f0f4965bcbc9d74221da91d34d8404e704ed",
 }}"#,
         fixture("identity_4.onnx")
     );
@@ -228,9 +229,9 @@ fn model_shape_mismatch_is_rejected_at_startup() {
 #[test]
 fn hash_mismatch_is_rejected_and_correct_hash_accepted() {
     let bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
-    let hash = crate::backend::hash_model_bytes(&bytes);
+    let hash = crate::CuModelHash::from_bytes(&bytes);
     let wrong = CuPolicyParams::<4, 4, 4> {
-        model_hash: Some(hash ^ 1),
+        model_hash: Some(crate::CuModelHash([0; 32])),
         ..identity_params()
     };
     assert!(CuPolicyTask::from_params(wrong).is_err());
@@ -394,7 +395,19 @@ fn freeze_thaw_resumes_identically() {
     task.freeze(&mut encoder).unwrap();
     let len = encoder.into_writer().bytes_written();
 
+    assert_eq!(action.model_hash, Some(task.model_metadata().model_hash));
     let mut restored = CuPolicyTask::from_params(params).unwrap();
+    let mut wrong = bytes;
+    wrong[0] ^= 1;
+    assert!(
+        restored
+            .thaw(&mut bincode::de::DecoderImpl::new(
+                bincode::de::read::SliceReader::new(&wrong[..len]),
+                bincode::config::standard(),
+                (),
+            ))
+            .is_err()
+    );
     restored
         .thaw(&mut bincode::de::DecoderImpl::new(
             bincode::de::read::SliceReader::new(&bytes[..len]),
@@ -783,7 +796,7 @@ fn chunk_policy_loads_fixed_and_dynamic_batch_and_rejects_wrong_shapes() {
     assert!(
         CuChunkPolicyTask::<4, 3, 2>::from_params(CuChunkPolicyParams {
             model: fixture("chunk_4_3_2.onnx"),
-            model_hash: Some(42),
+            model_hash: Some(crate::CuModelHash([42; 32])),
             ..CuChunkPolicyParams::default()
         })
         .is_err()
@@ -814,6 +827,7 @@ fn chained_observation_chunk_policy_and_temporal_ensembler() {
     .unwrap();
 
     let (ctx, _clock) = CuContext::new_mock_clock();
+    let digest = chunk_policy.model_metadata().model_hash;
     let mut run_cycle = |state: Option<CuJointStatePayload<2>>| -> CuPolicyAction<2> {
         let obs = observe(&mut obs_task, state, Some(goal2([3.0, 6.0])));
         let obs_msg = CuMsg::new(obs);
@@ -823,6 +837,7 @@ fn chained_observation_chunk_policy_and_temporal_ensembler() {
             .unwrap();
         let mut act_msg = CuMsg::default();
         ensembler.process(&ctx, &chunk_msg, &mut act_msg).unwrap();
+        assert_eq!(act_msg.payload().unwrap().model_hash, Some(digest));
         act_msg.payload().unwrap().clone()
     };
 
@@ -1172,4 +1187,56 @@ fn chunk_policy_enforces_observation_and_action_bound_policies() {
     let faulted = run_chunk(&mut act_fault_task, features([1.0, 2.0, 3.0, 6.0]));
     assert_eq!(faulted.status, CuPolicyStatus::Fault);
     assert_eq!(faulted.values, [[0.0; 2]; 3]);
+}
+
+#[test]
+fn signed_model_is_verified_before_loading_and_read_is_bounded() {
+    use ed25519_dalek::{Signer, SigningKey};
+    let bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let signature = crate::CuModelSignature {
+        public_key: hex::encode(key.verifying_key().as_bytes()),
+        signature: hex::encode(key.sign(&bytes).to_bytes()),
+    };
+    let config: ComponentConfig = ron::from_str(&format!(
+        r#"#![enable(unwrap_newtypes)] {{"model": "{}", "max_model_bytes": {}, "model_signature": (public_key: "{}", signature: "{}")}}"#,
+        fixture("identity_4.onnx"), bytes.len(), signature.public_key, signature.signature
+    )).unwrap();
+    let mut params: CuPolicyParams<4, 4, 4> = config.deserialize_into().unwrap();
+    assert_eq!(params.model_signature.as_ref(), Some(&signature));
+    let task = CuPolicyTask::from_params(params.clone()).unwrap();
+    assert!(task.model_metadata().ir_version > 0);
+    assert!(!task.model_metadata().opsets.is_empty());
+    assert_eq!(
+        task.model_metadata().model_hash,
+        crate::CuModelHash::from_bytes(&bytes)
+    );
+    params.max_model_bytes -= 1;
+    assert!(CuPolicyTask::from_params(params.clone()).is_err());
+    params.max_model_bytes += 1;
+    params.model_signature.as_mut().unwrap().signature = hex::encode(key.sign(b"other").to_bytes());
+    assert!(CuPolicyTask::from_params(params.clone()).is_err());
+    params.model_signature.as_mut().unwrap().public_key = "00".into();
+    assert!(CuPolicyTask::from_params(params).is_err());
+}
+
+#[test]
+fn invalid_limits_and_legacy_pins_fail_closed() {
+    for limit in [0, u64::MAX] {
+        assert!(
+            CuPolicyParams {
+                max_model_bytes: limit,
+                ..identity_params()
+            }
+            .validate()
+            .is_err()
+        );
+    }
+    for pin in ["42", r#""abc""#, r#""not-hex""#] {
+        let cfg: ComponentConfig = ron::from_str(&format!(
+            r#"#![enable(unwrap_newtypes)] {{"model_hash": {pin}}}"#
+        ))
+        .unwrap();
+        assert!(cfg.deserialize_into::<CuPolicyParams<4, 4, 4>>().is_err());
+    }
 }

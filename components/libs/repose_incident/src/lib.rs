@@ -26,7 +26,7 @@
 //!
 //! let mut detector = CuIncidentDetector::<6>::from_params(CuIncidentDetectorParams {
 //!     scenario_id: Some(1),
-//!     model_hash: Some(0xdead_beef),
+//!     model_hash: Some(repose_policy_rl::CuModelHash([0xde; 32])),
 //!     ..CuIncidentDetectorParams::default()
 //! })?;
 //!
@@ -43,7 +43,7 @@
 //!
 //! let mut candidate_detector = CuIncidentDetector::<6>::from_params(CuIncidentDetectorParams {
 //!     scenario_id: Some(1),
-//!     model_hash: Some(0xcafe_babe),
+//!     model_hash: Some(repose_policy_rl::CuModelHash([0xca; 32])),
 //!     ..CuIncidentDetectorParams::default()
 //! })?;
 //! let mut candidate_sample = CuCycleSample::new(0, 10_000_000);
@@ -104,6 +104,7 @@ mod tests {
             cycle,
             time_ns,
             robot_status: Some(CuRobotStatus::Ready),
+            model_hash: None,
             policy_status: Some(CuPolicyStatus::Fresh),
             follow_status: Some(CuFollowStatus::Running),
             controller_status: Some(CuControllerStatus::Running),
@@ -160,7 +161,7 @@ mod tests {
             pre_window: Time::new::<second>(pre_s),
             post_window: Time::new::<second>(post_s),
             cooldown: Time::new::<second>(1.0),
-            model_hash: Some(0xabc1_2345),
+            model_hash: Some(repose_policy_rl::CuModelHash([0xab; 32])),
             ..CuIncidentDetectorParams::default()
         })
         .unwrap();
@@ -200,7 +201,10 @@ mod tests {
         assert_eq!(rec.window_end_ns, trigger_t + 2_000_000_000);
         assert_eq!(rec.window().start_ns, rec.window_start_ns);
         assert_eq!(rec.window().end_ns, rec.window_end_ns);
-        assert_eq!(rec.model_hash, Some(0xabc1_2345));
+        assert_eq!(
+            rec.model_hash,
+            Some(repose_policy_rl::CuModelHash([0xab; 32]))
+        );
         assert_eq!(rec.event_count, 2);
     }
 
@@ -393,7 +397,7 @@ mod tests {
             scenario_id: Some(1),
             total_cycles: 250,
             duration_s: 5.0,
-            model_hash: Some(0x1111_2222),
+            model_hash: Some(repose_policy_rl::CuModelHash([0x11; 32])),
             collision_episodes: 1,
             near_miss_episodes: 1,
             policy_faults: 0,
@@ -408,7 +412,7 @@ mod tests {
             scenario_id: Some(1),
             total_cycles: 250,
             duration_s: 5.0,
-            model_hash: Some(0x3333_4444),
+            model_hash: Some(repose_policy_rl::CuModelHash([0x33; 32])),
             collision_episodes: 0,
             near_miss_episodes: 0,
             policy_faults: 0,
@@ -435,8 +439,14 @@ mod tests {
         };
         assert!(!CuCheckpointDiff::compare(&empty, &empty).passed_gate());
         let pass_diff = CuCheckpointDiff::compare(&baseline, &fixed_candidate);
-        assert_eq!(pass_diff.baseline_model_hash, Some(0x1111_2222));
-        assert_eq!(pass_diff.candidate_model_hash, Some(0x3333_4444));
+        assert_eq!(
+            pass_diff.baseline_model_hash,
+            Some(repose_policy_rl::CuModelHash([0x11; 32]))
+        );
+        assert_eq!(
+            pass_diff.candidate_model_hash,
+            Some(repose_policy_rl::CuModelHash([0x33; 32]))
+        );
         assert_eq!(pass_diff.collision_delta, -1);
         assert_eq!(pass_diff.near_miss_delta, -1);
         assert_eq!(pass_diff.policy_fault_delta, 0);
@@ -620,6 +630,7 @@ mod tests {
             status: CuRobotStatus::Ready,
         };
         let policy = CuPolicyAction::<6> {
+            model_hash: None,
             values: [0.0; 6],
             status: CuPolicyStatus::Fresh,
         };
@@ -661,5 +672,25 @@ mod tests {
         assert!(sample.action_clamped);
         assert_eq!(sample.scene_revision, Some(CuSceneRevision::new(7)));
         assert_eq!(sample.positions, Some(state.positions));
+    }
+
+    #[test]
+    fn recorded_digest_propagates_and_conflicts_are_rejected() {
+        let hash = repose_policy_rl::CuModelHash([0xab; 32]);
+        let mut sample = nominal_sample(0, 0);
+        sample.with_policy_action(&repose_policy_rl::CuPolicyAction::<1> {
+            status: CuPolicyStatus::Fault,
+            model_hash: Some(hash),
+            ..Default::default()
+        });
+        let mut detector = CuIncidentDetector::from_params(Default::default()).unwrap();
+        detector.observe(&sample).unwrap();
+        sample.model_hash = Some(repose_policy_rl::CuModelHash([0; 32]));
+        assert!(detector.observe(&sample).is_err());
+        let summary = detector.finish();
+        assert_eq!(summary.model_hash, Some(hash));
+        assert_eq!(summary.incidents[0].model_hash, Some(hash));
+        let json = serde_json::to_value(&summary).unwrap();
+        assert_eq!(json["model_hash"], "ab".repeat(32));
     }
 }

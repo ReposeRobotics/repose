@@ -50,6 +50,8 @@ pub struct CuCycleSample<const N: usize> {
     pub robot_status: Option<CuRobotStatus>,
     /// Policy inference status for this cycle.
     pub policy_status: Option<CuPolicyStatus>,
+    /// Digest carried by the recorded policy action, if present.
+    pub model_hash: Option<repose_policy_rl::CuModelHash>,
     /// Trajectory follower / action adapter status for this cycle.
     pub follow_status: Option<CuFollowStatus>,
     /// Joint controller status for this cycle.
@@ -83,6 +85,7 @@ impl<const N: usize> CuCycleSample<N> {
             time_ns,
             robot_status: None,
             policy_status: None,
+            model_hash: None,
             follow_status: None,
             controller_status: None,
             min_clearance: None,
@@ -104,9 +107,10 @@ impl<const N: usize> CuCycleSample<N> {
         self
     }
 
-    /// Populates `policy_status` from a [`CuPolicyAction`].
+    /// Populates `policy_status` and `model_hash` from a [`CuPolicyAction`].
     pub fn with_policy_action<const A: usize>(&mut self, action: &CuPolicyAction<A>) -> &mut Self {
         self.policy_status = Some(action.status);
+        self.model_hash = action.model_hash;
         self
     }
 
@@ -238,9 +242,9 @@ pub struct CuIncidentDetectorParams {
     /// Consecutive clamped cycles required to trigger
     /// [`CuIncidentTrigger::ActionClampedBurst`] (default `10`; `0` disables).
     pub clamp_burst_cycles: usize,
-    /// Optional pinned ONNX FNV-1a model hash carried into manifests and
+    /// Optional pinned ONNX SHA-256 model hash carried into manifests and
     /// incident records for provenance.
-    pub model_hash: Option<u64>,
+    pub model_hash: Option<repose_policy_rl::CuModelHash>,
 }
 
 impl Default for CuIncidentDetectorParams {
@@ -344,8 +348,8 @@ pub struct CuIncidentRecord {
     pub window_end_ns: u64,
     /// Latest planning scene revision observed when the episode triggered.
     pub scene_revision: Option<u64>,
-    /// Pinned model hash from [`CuIncidentDetectorParams::model_hash`].
-    pub model_hash: Option<u64>,
+    /// Observed or configured SHA-256 model identity.
+    pub model_hash: Option<repose_policy_rl::CuModelHash>,
     /// Minimum surface clearance (meters) observed during the episode.
     pub min_clearance_m: Option<f64>,
     /// Peak single-cycle joint position step (SI rad or m) during the episode.
@@ -371,8 +375,8 @@ pub struct CuIncidentSummary {
     pub total_cycles: u64,
     /// Elapsed run duration in seconds (`(last_time_ns - first_time_ns) * 1e-9`).
     pub duration_s: f64,
-    /// Pinned model hash from [`CuIncidentDetectorParams::model_hash`].
-    pub model_hash: Option<u64>,
+    /// Observed or configured SHA-256 model identity.
+    pub model_hash: Option<repose_policy_rl::CuModelHash>,
     /// Number of collision-entry episodes (`CuCollisionMonitor::EnteredCollision`).
     pub collision_episodes: usize,
     /// Number of near-miss-entry episodes.
@@ -495,6 +499,7 @@ impl EpisodeFlags {
 #[derive(Debug, Clone)]
 pub struct CuIncidentDetector<const N: usize> {
     params: CuIncidentDetectorParams,
+    model_hash: Option<repose_policy_rl::CuModelHash>,
     pre_window_ns: u64,
     post_window_ns: u64,
     cooldown_ns: u64,
@@ -538,6 +543,7 @@ impl<const N: usize> CuIncidentDetector<N> {
 
     fn with_valid_params(params: CuIncidentDetectorParams) -> Self {
         Self {
+            model_hash: params.model_hash,
             pre_window_ns: to_nanos(params.pre_window),
             post_window_ns: to_nanos(params.post_window),
             cooldown_ns: to_nanos(params.cooldown),
@@ -600,7 +606,8 @@ impl<const N: usize> CuIncidentDetector<N> {
 
     /// Feeds one cycle sample into the detector.
     ///
-    /// Fails if `sample.time_ns` moves backwards relative to the previous sample.
+    /// Fails if `sample.time_ns` moves backwards relative to the previous sample
+    /// or the recorded model differs from the configured or previously observed SHA-256.
     pub fn observe(&mut self, sample: &CuCycleSample<N>) -> CuResult<()> {
         if let Some(prev_time) = self.last_time_ns
             && sample.time_ns < prev_time
@@ -610,6 +617,14 @@ impl<const N: usize> CuIncidentDetector<N> {
             ));
         }
 
+        if let Some(hash) = sample.model_hash {
+            if self.model_hash.is_some_and(|expected| expected != hash) {
+                return Err(CuError::from(
+                    "repose-incident: conflicting policy model SHA-256",
+                ));
+            }
+            self.model_hash = Some(hash);
+        }
         self.total_cycles = self.total_cycles.saturating_add(1);
         if self.first_time_ns.is_none() {
             self.first_time_ns = Some(sample.time_ns);
@@ -761,7 +776,7 @@ impl<const N: usize> CuIncidentDetector<N> {
                     window_start_ns: sample.time_ns.saturating_sub(self.pre_window_ns),
                     window_end_ns: sample.time_ns.saturating_add(self.post_window_ns),
                     scene_revision: sample.scene_revision.map(CuSceneRevision::as_u64),
-                    model_hash: self.params.model_hash,
+                    model_hash: self.model_hash,
                     min_clearance_m: cycle_clearance_m,
                     peak_position_step_si: cycle_peak_step_si,
                     event_count: triggers.len(),
@@ -824,7 +839,7 @@ impl<const N: usize> CuIncidentDetector<N> {
             scenario_id: self.params.scenario_id,
             total_cycles: self.total_cycles,
             duration_s: self.duration_s(),
-            model_hash: self.params.model_hash,
+            model_hash: self.model_hash,
             collision_episodes: self.collision_episodes,
             near_miss_episodes: self.near_miss_episodes,
             policy_faults: self.policy_faults,
@@ -843,7 +858,7 @@ impl<const N: usize> CuIncidentDetector<N> {
             scenario_id: self.params.scenario_id,
             total_cycles: self.total_cycles,
             duration_s,
-            model_hash: self.params.model_hash,
+            model_hash: self.model_hash,
             collision_episodes: self.collision_episodes,
             near_miss_episodes: self.near_miss_episodes,
             policy_faults: self.policy_faults,

@@ -288,10 +288,12 @@ impl CuTask for ScriptedPolicy {
         let action = match self.engaged_cycles {
             None => CuPolicyAction::default(),
             Some(k) if k < self.fault_after => CuPolicyAction {
+                model_hash: None,
                 values: self.action,
                 status: CuPolicyStatus::Fresh,
             },
             Some(_) => CuPolicyAction {
+                model_hash: None,
                 values: [0.0; N],
                 status: CuPolicyStatus::Fault,
             },

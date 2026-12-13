@@ -66,8 +66,17 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuChunkPolicyTask<OBS, 
             ));
         }
         params.validate()?;
-        let backend =
-            CuPolicyBackend::load_chunk(Path::new(&params.model), OBS, H, ACT, params.model_hash)?;
+        let backend = CuPolicyBackend::load_chunk(
+            Path::new(&params.model),
+            OBS,
+            H,
+            ACT,
+            crate::provenance::ModelChecks {
+                pin: params.model_hash,
+                limit: params.max_model_bytes,
+                signature: params.model_signature.as_ref(),
+            },
+        )?;
         Ok(Self {
             params,
             backend,
@@ -80,17 +89,29 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuChunkPolicyTask<OBS, 
     pub fn params(&self) -> &CuChunkPolicyParams {
         &self.params
     }
+
+    /// Verified file identity and exporter-declared metadata.
+    pub fn model_metadata(&self) -> &crate::CuModelMetadata {
+        &self.backend.metadata
+    }
 }
 
 impl<const OBS: usize, const H: usize, const ACT: usize> Freezable
     for CuChunkPolicyTask<OBS, H, ACT>
 {
     fn freeze<E: Encoder>(&self, encoder: &mut E) -> Result<(), EncodeError> {
+        Encode::encode(&self.backend.metadata.model_hash, encoder)?;
         Encode::encode(&self.cycle, encoder)?;
         Encode::encode(&self.last_status, encoder)
     }
 
     fn thaw<D: Decoder>(&mut self, decoder: &mut D) -> Result<(), DecodeError> {
+        let hash: crate::CuModelHash = Decode::decode(decoder)?;
+        if !self.backend.metadata.model_hash.matches(&hash) {
+            return Err(DecodeError::Other(
+                "repose-policy-rl: keyframe model SHA-256 mismatch",
+            ));
+        }
         self.cycle = Decode::decode(decoder)?;
         self.last_status = Decode::decode(decoder)?;
         Ok(())
@@ -124,7 +145,10 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuTask for CuChunkPolic
         let Some(observation) = input.payload() else {
             self.last_status = CuPolicyStatus::Idle;
             self.cycle = 0;
-            output.set_payload(CuPolicyActionChunk::default());
+            output.set_payload(CuPolicyActionChunk {
+                model_hash: Some(self.backend.metadata.model_hash),
+                ..Default::default()
+            });
             return Ok(());
         };
 
@@ -179,7 +203,11 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuTask for CuChunkPolic
         };
 
         self.last_status = status;
-        output.set_payload(CuPolicyActionChunk { values, status });
+        output.set_payload(CuPolicyActionChunk {
+            model_hash: Some(self.backend.metadata.model_hash),
+            values,
+            status,
+        });
         Ok(())
     }
 }

@@ -13,19 +13,21 @@ use tract_onnx::prelude::*;
 use tract_onnx::tract_hir::infer::Factoid;
 use tract_onnx::tract_hir::internal::DimLike;
 
-/// FNV-1a 64-bit hash of the model file bytes.
-///
-/// Stable across runs and platforms, so a hash pinned in RON
-/// (`model_hash`) identifies the exact model file a graph was recorded with.
-pub(crate) fn hash_model_bytes(bytes: &[u8]) -> u64 {
-    const OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-    let mut hash = OFFSET_BASIS;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(PRIME);
+// Sidecar tensors would bypass both the byte limit and the verified digest.
+struct EmbeddedOnly;
+
+impl tract_onnx::data_resolver::ModelDataResolver for EmbeddedOnly {
+    fn read_bytes_from_path(
+        &self,
+        _: &mut Vec<u8>,
+        _: &Path,
+        _: usize,
+        _: Option<usize>,
+    ) -> TractResult<()> {
+        Err(TractError::msg(
+            "repose-policy-rl: external ONNX data is unsupported",
+        ))
     }
-    hash
 }
 
 /// Wraps a `tract` failure (an `anyhow` error, not a `std::error::Error`) in
@@ -37,6 +39,7 @@ fn backend_error(message: &'static str, cause: impl core::fmt::Display) -> CuErr
 /// An optimized, runnable stateless feed-forward model.
 pub(crate) struct CuPolicyBackend {
     model: Arc<TypedRunnableModel>,
+    pub metadata: crate::CuModelMetadata,
 }
 
 fn check_fact(fact: &TypedFact, expected_shape: &[usize], message: &'static str) -> CuResult<()> {
@@ -53,13 +56,13 @@ impl CuPolicyBackend {
         path: &Path,
         obs: usize,
         act: usize,
-        expected_hash: Option<u64>,
+        checks: crate::provenance::ModelChecks<'_>,
     ) -> CuResult<Self> {
         Self::load_with_output_shape(
             path,
             obs,
             &[1, act],
-            expected_hash,
+            checks,
             "repose-policy-rl: model output must be f32 with shape [1, ACT]",
         )
     }
@@ -71,13 +74,13 @@ impl CuPolicyBackend {
         obs: usize,
         h: usize,
         act: usize,
-        expected_hash: Option<u64>,
+        checks: crate::provenance::ModelChecks<'_>,
     ) -> CuResult<Self> {
         Self::load_with_output_shape(
             path,
             obs,
             &[1, h, act],
-            expected_hash,
+            checks,
             "repose-policy-rl: model output must be f32 with shape [1, H, ACT]",
         )
     }
@@ -86,23 +89,36 @@ impl CuPolicyBackend {
         path: &Path,
         obs: usize,
         expected_output: &[usize],
-        expected_hash: Option<u64>,
+        checks: crate::provenance::ModelChecks<'_>,
         output_shape_error: &'static str,
     ) -> CuResult<Self> {
-        let bytes = std::fs::read(path)
-            .map_err(|e| CuError::new_with_cause("repose-policy-rl: cannot read model file", e))?;
-        if let Some(expected) = expected_hash {
-            let actual = hash_model_bytes(&bytes);
-            if actual != expected {
-                return Err(CuError::from(
-                    "repose-policy-rl: model file hash does not match 'model_hash'",
-                ));
-            }
-        }
-        let mut reader = Cursor::new(bytes);
-        let model = tract_onnx::onnx()
-            .model_for_read(&mut reader)
+        let (bytes, model_hash) = checks.read(path)?;
+        let mut framework = tract_onnx::onnx();
+        framework.provider = Arc::new(EmbeddedOnly);
+        let proto = framework
+            .proto_model_for_read(&mut Cursor::new(bytes))
+            .map_err(|e| backend_error("repose-policy-rl: cannot parse ONNX header", e))?;
+        let model = framework
+            .model_for_proto_model(&proto)
             .map_err(|e| backend_error("repose-policy-rl: cannot parse ONNX model", e))?;
+        let metadata = crate::CuModelMetadata {
+            model_hash,
+            ir_version: proto.ir_version,
+            producer_name: proto.producer_name,
+            producer_version: proto.producer_version,
+            model_version: proto.model_version,
+            domain: proto.domain,
+            opsets: proto
+                .opset_import
+                .into_iter()
+                .map(|op| (op.domain, op.version))
+                .collect(),
+            properties: proto
+                .metadata_props
+                .into_iter()
+                .map(|p| (p.key, p.value))
+                .collect(),
+        };
         let inputs = model
             .input_outlets()
             .map_err(|e| backend_error("repose-policy-rl: model inputs", e))?;
@@ -169,7 +185,7 @@ impl CuPolicyBackend {
         let model = model
             .into_runnable()
             .map_err(|e| backend_error("repose-policy-rl: cannot build runnable model", e))?;
-        Ok(Self { model })
+        Ok(Self { model, metadata })
     }
 
     /// Runs a single-step model on `observation`, writing `[1, ACT]` into `out`.
@@ -234,18 +250,5 @@ impl CuPolicyBackend {
             *dst = *src;
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hash_is_stable_and_content_sensitive() {
-        assert_eq!(hash_model_bytes(b"model"), hash_model_bytes(b"model"));
-        assert_ne!(hash_model_bytes(b"model"), hash_model_bytes(b"modeM"));
-        // FNV-1a of the empty input is the offset basis.
-        assert_eq!(hash_model_bytes(b""), 0xcbf2_9ce4_8422_2325);
     }
 }

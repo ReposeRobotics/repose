@@ -106,6 +106,7 @@ fn chunk_ensembler_and_vla_action_tasks_never_allocate_on_hot_path() {
 
     let (ctx, _clock) = CuContext::new_mock_clock();
     let fresh_msg = CuMsg::new(Some(CuPolicyActionChunk::<50, 7> {
+        model_hash: None,
         values: core::array::from_fn(|s| {
             let phase = s as f32 * 0.02;
             [

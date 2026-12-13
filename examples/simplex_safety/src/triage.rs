@@ -59,7 +59,7 @@ struct CycleTelemetry {
 #[derive(Serialize)]
 struct RunTelemetry {
     label: String,
-    model_hash: String,
+    model_hash: Option<repose_policy_rl::CuModelHash>,
     obstacle_center: [f64; 3],
     obstacle_radius: f64,
     workspace_min: [f64; 3],
@@ -119,14 +119,9 @@ fn policy_label(s: CuPolicyStatus) -> &'static str {
     }
 }
 
-fn analyze_run(
-    label: &str,
-    model_hash: u64,
-    log_base: &Path,
-) -> CuResult<(CuIncidentSummary, RunTelemetry)> {
+fn analyze_run(label: &str, log_base: &Path) -> CuResult<(CuIncidentSummary, RunTelemetry)> {
     let chain = igus_rebel_chain();
     let mut detector = CuIncidentDetector::<6>::from_params(CuIncidentDetectorParams {
-        model_hash: Some(model_hash),
         scenario_id: Some(1), // Simplex fixture, revision 1
         near_miss_threshold: Some(Length::new::<meter>(0.04)),
         ..CuIncidentDetectorParams::default()
@@ -228,7 +223,7 @@ fn analyze_run(
     let summary = detector.finish();
     let telemetry = RunTelemetry {
         label: label.to_string(),
-        model_hash: format!("0x{model_hash:016x}"),
+        model_hash: summary.model_hash,
         obstacle_center: OBSTACLE_CENTER,
         obstacle_radius: OBSTACLE_RADIUS,
         workspace_min: WORKSPACE_MIN,
@@ -241,16 +236,8 @@ fn analyze_run(
 
 fn run_triage() -> CuResult<()> {
     let logs = Path::new(env!("CARGO_MANIFEST_DIR")).join("logs");
-    let (v1_summary, v1_tel) = analyze_run(
-        "v1_rogue",
-        0x526f_6775_655f_7631,
-        &logs.join("simplex_v1.copper"),
-    )?;
-    let (v2_summary, v2_tel) = analyze_run(
-        "v2_safe",
-        0x5361_6665_5f76_3200,
-        &logs.join("simplex_v2.copper"),
-    )?;
+    let (v1_summary, v1_tel) = analyze_run("v1_rogue", &logs.join("simplex_v1.copper"))?;
+    let (v2_summary, v2_tel) = analyze_run("v2_safe", &logs.join("simplex_v2.copper"))?;
 
     let diff = CuCheckpointDiff::compare(&v1_summary, &v2_summary);
 

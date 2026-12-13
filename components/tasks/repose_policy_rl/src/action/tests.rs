@@ -77,6 +77,7 @@ fn state<const N: usize>(pos: f64) -> CuJointStatePayload<N> {
 
 fn action<const N: usize>(value: f32, status: CuPolicyStatus) -> CuPolicyAction<N> {
     CuPolicyAction {
+        model_hash: None,
         values: [value; N],
         status,
     }
@@ -730,6 +731,7 @@ fn run_values<const N: usize, const ACT: usize>(
     run(
         task,
         Some(CuPolicyAction {
+            model_hash: None,
             values,
             status: CuPolicyStatus::Fresh,
         }),
@@ -763,6 +765,7 @@ fn two_tasks_share_one_action_through_disjoint_slices() {
     let mut gripper_task = CuJointActionTask::<1, 3>::from_params(gripper).unwrap();
     let (ctx, _clock) = CuContext::new_mock_clock();
     let action_msg = CuMsg::new(Some(CuPolicyAction::<3> {
+        model_hash: None,
         values: [0.1, -0.2, 0.7],
         status: CuPolicyStatus::Fresh,
     }));

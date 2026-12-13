@@ -105,13 +105,20 @@ Downstream constructors bound directly to `CuVerifiedDeploymentBundle`:
 4. Sign and verify incident reports and counterfactual scorecards via
    `CuIncidentSummary::sign` / `verify_signed` and `CuCheckpointDiff::sign` / `verify_signed`.
 
-## Offline CLI (`repose-crypto`)
+## CLI (`repose` and `repose-crypto`)
+
+`repose` (`cargo install repose-cli`) initializes a root-signed `trust/` store
+and hybrid-signed `deployment/` bundle automatically on `repose new <name>`
+(pass `--no-bundle` to skip) and exposes zero-flag project defaults:
 
 ```sh
-cargo run -p repose-crypto --bin repose-crypto -- keygen --out-key root.key.json --out-pub root.pub.json
-cargo run -p repose-crypto --bin repose-crypto -- trust-init --root-key root.key.json --add-key deploy.pub.json deployment deploy-v1 --out trust-store.signed.json
-cargo run -p repose-crypto --bin repose-crypto -- bundle-sign --dir deployment --key deploy.key.json --bundle-id cell-1 --bundle-version 1 --robot igus_rebel
-cargo run -p repose-crypto --bin repose-crypto -- bundle-verify --dir deployment --store trust-store.signed.json --root-pub root.pub.json
-cargo run -p repose-crypto --bin repose-crypto -- trust-rotate --store trust-store.signed.json --root-key root.key.json --root-pub root.pub.json --add-key deploy2.pub.json --role deployment --label deploy-v2 --generation 2 --revoke <old-key-id> --out trust-store.v2.signed.json
-cargo run -p repose-crypto --bin repose-crypto -- audit-verify --archive archive.json --store trust-store.signed.json --root-pub root.pub.json --checkpoint cp1.json
+repose new my_robot                           # creates app + trust/ + signed deployment/
+cd my_robot && repose bundle verify           # verifies deployment/ against trust/
+repose bundle sign --from-project . --bump    # syncs updated assets, bumps version, re-signs
+repose bundle init --robot igus_rebel         # initializes trust/ + deployment/ in an existing project
+repose keygen --out-key deploy2.key.json --out-pub deploy2.pub.json
+repose trust rotate --root-key .repose/keys/root.key.json --add-key deploy2.pub.json --role deployment --label deploy-v2 --generation 2 --revoke <old-key-id>
+repose verify audit --archive archive.json --checkpoint cp1.json
 ```
+
+The workspace also ships a matching `repose-crypto` binary (`cargo run -p repose-crypto --bin repose-crypto -- ...`) with identical wire formats.

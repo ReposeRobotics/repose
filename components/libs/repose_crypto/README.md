@@ -67,10 +67,21 @@ let config_bytes = bundle.read_verified_artifact(repose_crypto::CuBundleArtifact
 # }
 ```
 
-## Offline Tooling CLI
+## Offline Tooling CLI (`repose` and `repose-crypto`)
 
-Build and run the `repose-crypto` binary for offline key generation, trust-store
-management, bundle signing, and independent audit verification:
+The main `repose` CLI (`cargo install repose-cli`) initializes a root-signed
+`trust/` store and hybrid-signed `deployment/` bundle automatically on
+`repose new <name>` and provides zero-flag project defaults:
+
+```bash
+repose bundle init --robot igus_rebel
+repose bundle sign --from-project . --bump
+repose bundle verify
+repose trust rotate --root-key .repose/keys/root.key.json --add-key deploy2.pub.json --role deployment --label deploy-v2 --generation 2 --revoke <old-key-id>
+repose verify audit --archive archive.json --checkpoint checkpoint.json
+```
+
+You can also run the standalone `repose-crypto` binary directly from this crate:
 
 ```bash
 cargo run -p repose-crypto --bin repose-crypto -- keygen --out-key root.key.json --out-pub root.pub.json

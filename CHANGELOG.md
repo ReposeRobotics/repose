@@ -59,9 +59,14 @@ may be breaking.
     `CuLogCheckpoint`s (detecting truncation or whole-history replacement),
     `CuSignedKeyframe`, `CuReleaseManifest`, and domain-separated
     `CuSignedEnvelope<T>`.
-  - **Offline CLI (`repose-crypto` binary):** `keygen`, `trust-init`,
-    `trust-rotate`, `trust-verify`, `bundle-sign`, `bundle-verify`,
-    `file-sign`, `file-verify`, and `audit-verify`.
+  - **Offline CLI (`repose-crypto` binary) & `repose` CLI (`tools/repose-cli`):**
+    folded post-quantum keygen, trust-store init/rotation/revocation/verification,
+    signed `deployment/` bundle init/sign/verify, detached file sign/verify, and
+    audit archive verification directly into `repose` (`repose new` now creates a
+    root-signed `trust/` store, gitignored `.repose/keys/`, and hybrid-signed
+    `deployment/` bundle by default; pass `--no-bundle` to skip; `repose bundle
+    verify` and `repose bundle sign --from-project . --bump` work with zero-flag
+    project defaults), wire-compatible with `repose-crypto`.
 - `repose-policy-rl`: backed by `repose-crypto` (removing duplicated crypto
   code) and extended with `from_params_with_trust_store` and
   `from_verified_bundle` constructors on `CuPolicyTask` and `CuChunkPolicyTask`

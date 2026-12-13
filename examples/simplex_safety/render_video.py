@@ -232,8 +232,10 @@ def main():
     first_shield_cycle = next((c["cycle"] for c in v1["cycles"] if c["verdict"] != "clear"), max_cycles)
     last_shield_cycle = max((c["cycle"] for c in v1["cycles"] if c["verdict"] != "clear"), default=first_shield_cycle)
     v1_inc = v1["summary"]["incidents"][0] if v1["summary"]["incidents"] else None
+    blame = v1_inc["blame"] if v1_inc else "unknown"
     passed_gate = (
-        not diff.get("regression", True)
+        diff.get("comparable", False)
+        and not diff.get("regression", True)
         and diff.get("candidate_collision_episodes", 1) == 0
         and diff.get("candidate_policy_faults", 1) == 0
         and diff.get("candidate_controller_faults", 1) == 0
@@ -287,14 +289,13 @@ def main():
 
         if idx < first_shield_cycle:
             ax_card.text(0.04, 0.64, "Monitoring cycle-exact .copper logs...", color=TEXT_MAIN, fontsize=10, family="monospace")
-            ax_card.text(0.04, 0.44, "v1 (Rogue):      0 incidents   |  Status: nominal", color=TEXT_MUTED, fontsize=9.5, family="monospace")
-            ax_card.text(0.04, 0.28, "v2 (Retrained):  0 incidents   |  Status: nominal", color=TEXT_MUTED, fontsize=9.5, family="monospace")
+            ax_card.text(0.04, 0.44, "v1 (Rogue):      Monitoring adapter and shield", color=TEXT_MUTED, fontsize=9.5, family="monospace")
+            ax_card.text(0.04, 0.28, "v2 (Retrained):  Monitoring adapter and shield", color=TEXT_MUTED, fontsize=9.5, family="monospace")
         elif not is_endcard:
-            blame = v1_inc["blame"] if v1_inc else "learned_policy"
             ax_card.text(0.04, 0.64, "INCIDENT DETECTED IN v1 (SHIELD PREVENTED CONTACT)", color=RED, fontsize=10.0, fontweight="bold", family="monospace")
             ax_card.text(0.04, 0.46, f"  Root-Cause Blame : {blame}", color=AMBER, fontsize=9.5, family="monospace")
             ax_card.text(0.04, 0.30, "  Shield Response  : Safe stationary hold -> RRT* retract", color=TEXT_MAIN, fontsize=9.2, family="monospace")
-            ax_card.text(0.04, 0.14, "  v2 Candidate     : 0 incidents · Clear throughout", color=GREEN, fontsize=9.5, family="monospace")
+            ax_card.text(0.04, 0.14, "  v2 Candidate     : Adapter clamp burst · Shield clear", color=GREEN, fontsize=9.5, family="monospace")
         else:
             gate = "PASSED" if passed_gate else "FAILED"
             v1_min = v1["summary"].get("min_clearance_m")
@@ -314,7 +315,7 @@ def main():
             ax_card.text(
                 0.04,
                 0.42,
-                f"v1 (Rogue)     : {len(v1['summary']['incidents'])} incidents | {v1['summary']['clamped_cycles']} shield holds | blame: learned_policy",
+                f"v1 (Rogue)     : {len(v1['summary']['incidents'])} incidents | {v1['summary']['clamped_cycles']} adapter clamps | blame: {blame}",
                 color=RED,
                 fontsize=8.8,
                 family="monospace",

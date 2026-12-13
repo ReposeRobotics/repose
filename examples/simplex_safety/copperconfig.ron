@@ -149,5 +149,6 @@
         (src: "mux", dst: "observer", msg: "repose_trajectory::CuSetpointMuxReport"),
         (src: "shield", dst: "observer", msg: "repose_safety::CuSafetyReport"),
         (src: "controller", dst: "observer", msg: "repose_controller::CuJointCommandPayload<6>"),
+        (src: "joint_action", dst: "observer", msg: "repose_policy_rl::CuJointActionReport"),
     ],
 )

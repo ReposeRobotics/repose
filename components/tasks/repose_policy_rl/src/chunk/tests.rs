@@ -253,13 +253,13 @@ fn step_decimation_holds_between_steps_with_cartesian_and_joint_deltas() {
         statuses.push(action.status);
         let act_msg = CuMsg::new(Some(action));
 
-        let mut j_out = CuMsg::default();
+        let mut j_out = (CuMsg::default(), CuMsg::default());
         joint_task
             .process(&ctx, &(&act_msg, &state), &mut j_out)
             .unwrap();
         joint0_targets.push((
-            j_out.payload().unwrap().status,
-            j_out.payload().unwrap().positions[0].si_value(),
+            j_out.0.payload().unwrap().status,
+            j_out.0.payload().unwrap().positions[0].si_value(),
         ));
 
         let mut c_out = (CuMsg::default(), CuMsg::default());

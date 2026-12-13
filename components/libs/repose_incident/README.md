@@ -22,3 +22,5 @@ ring buffer into:
 - **Counterfactual scorecards (`CuCheckpointDiff`)**: compares a candidate
   checkpoint against a baseline summary, flags regressions, and evaluates
   `passed_gate()`.
+
+The gate requires matching known `scenario_id` values and equal nonzero cycle counts.

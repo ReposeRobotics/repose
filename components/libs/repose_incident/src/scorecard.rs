@@ -17,12 +17,16 @@ const DEFAULT_CLEARANCE_THRESHOLD_M: f64 = 0.02;
 /// use repose_incident::{CuCheckpointDiff, CuIncidentSummary};
 ///
 /// let baseline = CuIncidentSummary {
+///     scenario_id: Some(1),
+///     total_cycles: 100,
 ///     model_hash: Some(0x1111),
 ///     collision_episodes: 1,
 ///     min_clearance_m: Some(-0.012),
 ///     ..CuIncidentSummary::default()
 /// };
 /// let candidate = CuIncidentSummary {
+///     scenario_id: Some(1),
+///     total_cycles: 100,
 ///     model_hash: Some(0x2222),
 ///     collision_episodes: 0,
 ///     min_clearance_m: Some(0.034),
@@ -36,6 +40,9 @@ const DEFAULT_CLEARANCE_THRESHOLD_M: f64 = 0.02;
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct CuCheckpointDiff {
+    /// Both runs identify the same scenario and cover equally many nonzero cycles.
+    #[serde(default)]
+    pub comparable: bool,
     /// Model hash of the baseline run.
     pub baseline_model_hash: Option<u64>,
     /// Model hash of the candidate checkpoint.
@@ -126,6 +133,10 @@ impl CuCheckpointDiff {
             || clearance_regressed;
 
         Self {
+            comparable: baseline.scenario_id.is_some()
+                && baseline.scenario_id == candidate.scenario_id
+                && baseline.total_cycles > 0
+                && baseline.total_cycles == candidate.total_cycles,
             baseline_model_hash: baseline.model_hash,
             candidate_model_hash: candidate.model_hash,
             collision_delta,
@@ -141,10 +152,11 @@ impl CuCheckpointDiff {
         }
     }
 
-    /// Returns `true` when there is no regression and the candidate run has
+    /// Returns `true` when the runs are comparable, there is no regression and the candidate run has
     /// zero collisions, zero policy faults, and zero controller faults.
     pub const fn passed_gate(&self) -> bool {
-        !self.regression
+        self.comparable
+            && !self.regression
             && self.candidate_collision_episodes == 0
             && self.candidate_policy_faults == 0
             && self.candidate_controller_faults == 0

@@ -214,9 +214,9 @@ fn joint_action_delta(bencher: Bencher) {
         status: CuPolicyStatus::Fresh,
     }));
     let state = state_msg();
-    let mut out = CuMsg::<CuTrajectoryFollowOutput<6>>::default();
+    let mut out = (CuMsg::default(), CuMsg::default());
     task.process(&ctx, &(&action, &state), &mut out).unwrap();
-    assert_eq!(out.payload().unwrap().status, CuFollowStatus::Running);
+    assert_eq!(out.0.payload().unwrap().status, CuFollowStatus::Running);
     bencher.bench_local(|| {
         task.process(&ctx, black_box(&(&action, &state)), black_box(&mut out))
             .unwrap();

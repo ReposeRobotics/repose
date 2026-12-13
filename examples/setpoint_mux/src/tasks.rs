@@ -500,7 +500,8 @@ impl CuSinkTask for HandoffObserver {
         'm,
         CuTrajectoryFollowOutput<N>,
         CuJointStatePayload<N>,
-        CuJointCommandPayload<N>
+        CuJointCommandPayload<N>,
+        repose_policy_rl::CuJointActionReport
     );
 
     fn new(cfg: Option<&ComponentConfig>, _res: Self::Resources<'_>) -> CuResult<Self> {
@@ -527,7 +528,7 @@ impl CuSinkTask for HandoffObserver {
         if DONE.load(Ordering::SeqCst) {
             return Ok(());
         }
-        let (setpoint, state, command) = *input;
+        let (setpoint, state, command, _report) = *input;
         self.cycles += 1;
         let (Some(setpoint), Some(state)) = (setpoint.payload(), state.payload()) else {
             return Ok(());

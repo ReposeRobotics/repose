@@ -25,6 +25,7 @@
 //! use repose_kinematics::CuRobotStatus;
 //!
 //! let mut detector = CuIncidentDetector::<6>::from_params(CuIncidentDetectorParams {
+//!     scenario_id: Some(1),
 //!     model_hash: Some(0xdead_beef),
 //!     ..CuIncidentDetectorParams::default()
 //! })?;
@@ -41,6 +42,7 @@
 //! assert_eq!(baseline.incidents[0].blame, CuIncidentBlame::TrajectoryOrCollision);
 //!
 //! let mut candidate_detector = CuIncidentDetector::<6>::from_params(CuIncidentDetectorParams {
+//!     scenario_id: Some(1),
 //!     model_hash: Some(0xcafe_babe),
 //!     ..CuIncidentDetectorParams::default()
 //! })?;
@@ -107,6 +109,7 @@ mod tests {
             controller_status: Some(CuControllerStatus::Running),
             min_clearance: Some(Length::new::<meter>(0.15)),
             in_collision: false,
+            mux_source: None,
             action_clamped: false,
             scene_revision: Some(CuSceneRevision::new(1)),
             positions: Some(q([0.0; 6])),
@@ -327,8 +330,67 @@ mod tests {
     }
 
     #[test]
+    fn shield_holds_do_not_create_policy_bursts() {
+        use repose_safety::{CuSafetyReport, CuSafetyVerdict};
+        let mut detector = CuIncidentDetector::from_params(CuIncidentDetectorParams {
+            clamp_burst_cycles: 2,
+            ..Default::default()
+        })
+        .unwrap();
+        for cycle in 0..3 {
+            let mut sample = nominal_sample(cycle, cycle * 10_000_000);
+            sample.with_safety_report(&CuSafetyReport {
+                verdict: CuSafetyVerdict::HeldCollision,
+                ..Default::default()
+            });
+            detector.observe(&sample).unwrap();
+        }
+        let summary = detector.finish();
+        assert_eq!(summary.clamped_cycles, 0);
+        assert_eq!(summary.incidents.len(), 1);
+        assert_eq!(
+            summary.incidents[0].blame,
+            CuIncidentBlame::TrajectoryOrCollision
+        );
+    }
+
+    #[test]
+    fn inactive_policy_cannot_claim_a_discontinuity_or_extend_a_burst() {
+        use repose_trajectory::CuSetpointSource::{Classical, Hold, Policy};
+        for inactive in [Classical, Hold] {
+            let mut detector = CuIncidentDetector::from_params(CuIncidentDetectorParams {
+                clamp_burst_cycles: 2,
+                max_position_step: Some(0.25),
+                ..Default::default()
+            })
+            .unwrap();
+            for (cycle, source) in [(0, Policy), (1, inactive), (2, Policy)] {
+                let mut sample = nominal_sample(cycle, cycle * 10_000_000);
+                sample.mux_source = Some(source);
+                sample.action_clamped = true;
+                if cycle > 0 {
+                    sample.positions = Some(q([0.5; 6]));
+                }
+                if cycle == 1 {
+                    sample.policy_status = Some(CuPolicyStatus::Fault);
+                }
+                detector.observe(&sample).unwrap();
+            }
+            let summary = detector.finish();
+            assert_eq!(summary.clamped_cycles, 2);
+            assert_eq!(summary.policy_faults, 1);
+            assert_eq!(summary.incidents.len(), 1);
+            assert_eq!(
+                summary.incidents[0].blame,
+                CuIncidentBlame::TrajectoryOrCollision
+            );
+        }
+    }
+
+    #[test]
     fn test_checkpoint_diff_catches_regression_and_approves_fixed_candidate() {
         let baseline = CuIncidentSummary {
+            scenario_id: Some(1),
             total_cycles: 250,
             duration_s: 5.0,
             model_hash: Some(0x1111_2222),
@@ -343,6 +405,7 @@ mod tests {
         };
 
         let fixed_candidate = CuIncidentSummary {
+            scenario_id: Some(1),
             total_cycles: 250,
             duration_s: 5.0,
             model_hash: Some(0x3333_4444),
@@ -356,6 +419,21 @@ mod tests {
             incidents: Vec::new(),
         };
 
+        for (scenario_id, total_cycles) in [(None, 250), (Some(2), 250), (Some(1), 249)] {
+            let other = CuIncidentSummary {
+                scenario_id,
+                total_cycles,
+                ..fixed_candidate.clone()
+            };
+            let diff = CuCheckpointDiff::compare(&baseline, &other);
+            assert!(!diff.comparable);
+            assert!(!diff.passed_gate());
+        }
+        let empty = CuIncidentSummary {
+            total_cycles: 0,
+            ..fixed_candidate.clone()
+        };
+        assert!(!CuCheckpointDiff::compare(&empty, &empty).passed_gate());
         let pass_diff = CuCheckpointDiff::compare(&baseline, &fixed_candidate);
         assert_eq!(pass_diff.baseline_model_hash, Some(0x1111_2222));
         assert_eq!(pass_diff.candidate_model_hash, Some(0x3333_4444));

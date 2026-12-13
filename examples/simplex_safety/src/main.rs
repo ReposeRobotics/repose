@@ -33,7 +33,8 @@ fn run_checkpoint(label: &str, mode: u8, log_base: &Path) -> CuResult<()> {
         .map_err(|fault| fault.error)?;
 
     let period = std::time::Duration::from_millis(10);
-    while !tasks::DONE.load(Ordering::SeqCst) {
+    // Record the same four-second window, including post-retraction hold.
+    for _ in 0..400 {
         let started = std::time::Instant::now();
         clock_mock.increment(CuDuration::from(period));
         app.run_one_iteration()?;

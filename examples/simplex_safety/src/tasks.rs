@@ -582,7 +582,8 @@ impl CuSinkTask for SimplexObserver {
         CuJointStatePayload<N>,
         CuSetpointMuxReport,
         CuSafetyReport,
-        CuJointCommandPayload<N>
+        CuJointCommandPayload<N>,
+        repose_policy_rl::CuJointActionReport
     );
 
     fn new(config: Option<&ComponentConfig>, _resources: Self::Resources<'_>) -> CuResult<Self> {

@@ -7,6 +7,15 @@ may be breaking.
 
 ## [Unreleased]
 
+### Breaking
+
+- REP-62. `CuJointActionTask` now emits a second Copper output,
+  `CuJointActionReport`. Connect it after the setpoint and regenerate logs.
+- `CuCycleSample::mux_source` distinguishes policy control from classical and
+  hold cycles. Shield interventions no longer count as policy clamps.
+  Set `CuIncidentDetectorParams::scenario_id` for checkpoint comparisons.
+  The gate requires matching known IDs and equal, nonzero cycle counts.
+
 ## [0.11.0] - 2026-12-13
 
 ### Breaking

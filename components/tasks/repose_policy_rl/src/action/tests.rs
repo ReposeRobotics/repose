@@ -90,10 +90,12 @@ fn run<const N: usize, const ACT: usize>(
     let (ctx, _clock) = CuContext::new_mock_clock();
     let action_msg = CuMsg::new(act);
     let state_msg = CuMsg::new(st);
-    let mut output = CuMsg::<CuTrajectoryFollowOutput<N>>::default();
+    let mut output = (CuMsg::default(), CuMsg::default());
     task.process(&ctx, &(&action_msg, &state_msg), &mut output)
         .unwrap();
-    output.payload().unwrap().clone()
+    assert_eq!(output.1.payload(), Some(task.last_report()));
+    assert_eq!(output.1.tov, output.0.tov);
+    output.0.payload().unwrap().clone()
 }
 
 fn si<const N: usize>(out: &CuTrajectoryFollowOutput<N>) -> [f64; N] {
@@ -384,10 +386,11 @@ fn tov_is_propagated_from_the_joint_state() {
     action_msg.tov = Tov::Time(CuTime::from_secs(10));
     let mut state_msg = CuMsg::new(Some(state::<2>(0.0)));
     state_msg.tov = Tov::Time(CuTime::from_secs(42));
-    let mut output = CuMsg::<CuTrajectoryFollowOutput<2>>::default();
+    let mut output = (CuMsg::default(), CuMsg::default());
     task.process(&ctx, &(&action_msg, &state_msg), &mut output)
         .unwrap();
-    assert_eq!(output.tov, Tov::Time(CuTime::from_secs(42)));
+    assert_eq!(output.1.tov, output.0.tov);
+    assert_eq!(output.0.tov, Tov::Time(CuTime::from_secs(42)));
 }
 
 #[test]
@@ -465,14 +468,14 @@ fn prismatic_joint_keeps_its_unit() {
     let mut act = action::<2>(0.05, CuPolicyStatus::Fresh);
     act.values = [0.05, -0.05];
     let (ctx, _clock) = CuContext::new_mock_clock();
-    let mut output = CuMsg::<CuTrajectoryFollowOutput<2>>::default();
+    let mut output = (CuMsg::default(), CuMsg::default());
     task.process(
         &ctx,
         &(&CuMsg::new(Some(act)), &CuMsg::new(Some(st))),
         &mut output,
     )
     .unwrap();
-    let out = output.payload().unwrap();
+    let out = output.0.payload().unwrap();
     assert!(matches!(out.positions[0], CuJointPosition::Revolute(_)));
     assert!(matches!(out.positions[1], CuJointPosition::Prismatic(_)));
     assert!((out.positions[0].si_value() - 0.15).abs() < 1e-6);
@@ -765,16 +768,16 @@ fn two_tasks_share_one_action_through_disjoint_slices() {
     }));
     let arm_state = CuMsg::new(Some(state::<2>(0.0)));
     let gripper_state = CuMsg::new(Some(state::<1>(0.0)));
-    let mut arm_out = CuMsg::<CuTrajectoryFollowOutput<2>>::default();
-    let mut gripper_out = CuMsg::<CuTrajectoryFollowOutput<1>>::default();
+    let mut arm_out = (CuMsg::default(), CuMsg::default());
+    let mut gripper_out = (CuMsg::default(), CuMsg::default());
     arm_task
         .process(&ctx, &(&action_msg, &arm_state), &mut arm_out)
         .unwrap();
     gripper_task
         .process(&ctx, &(&action_msg, &gripper_state), &mut gripper_out)
         .unwrap();
-    let arm_si = si(arm_out.payload().unwrap());
-    let gripper_si = si(gripper_out.payload().unwrap());
+    let arm_si = si(arm_out.0.payload().unwrap());
+    let gripper_si = si(gripper_out.0.payload().unwrap());
     assert!((arm_si[0] - 0.1).abs() < 1e-6 && (arm_si[1] + 0.2).abs() < 1e-6);
     assert!((gripper_si[0] - 0.7).abs() < 1e-6);
 }
@@ -836,13 +839,13 @@ fn action_task_drives_the_controller_to_the_goal() {
         };
         let state_msg = CuMsg::new(Some(st));
         let action_msg = CuMsg::new(Some(action::<1>(0.4, CuPolicyStatus::Fresh)));
-        let mut follow_out = CuMsg::<CuTrajectoryFollowOutput<1>>::default();
+        let mut follow_out = (CuMsg::default(), CuMsg::default());
         action_task
             .process(&ctx, &(&action_msg, &state_msg), &mut follow_out)
             .unwrap();
         let mut cmd_out = CuMsg::<CuJointCommandPayload<1>>::default();
         controller
-            .process(&ctx, &(&follow_out, &state_msg), &mut cmd_out)
+            .process(&ctx, &(&follow_out.0, &state_msg), &mut cmd_out)
             .unwrap();
         let cmd = cmd_out.payload().unwrap();
         last_status = cmd.status;

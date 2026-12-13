@@ -410,7 +410,7 @@ fn convert(input: &Path, output: &Path) -> CuResult<u64> {
             }
         }
         log_setpoint(&rec, "follower", msgs.get_follower_output())?;
-        log_setpoint(&rec, "policy", msgs.get_joint_action_output())?;
+        log_setpoint(&rec, "policy", &msgs.get_joint_action_outputs().0)?;
         log_setpoint(&rec, "mux", msgs.get_mux_output())?;
         if let Some(mux) = msgs.get_mux_output().payload() {
             for (i, v) in mux.velocities.iter().enumerate() {

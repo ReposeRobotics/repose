@@ -27,7 +27,13 @@ workspace fence, braking lookahead, and RRT* planner, recording cycle-exact
 2. **Checkpoint `v2` (Retrained Safe Policy)** — `logs/simplex_v2.copper`:
    - Identical transit and obstacle; the retrained policy steers smoothly
      around the obstacle with positive clearance throughout (`0` shield holds,
-     `0` incidents) and retracts cleanly home.
+     one adapter clamp burst) and retracts cleanly home.
+
+Triage reads the logged joint action report and selects policy clamps using
+the mux source. Shield holds contribute collision evidence independently.
+Both recordings cover 400 cycles, including the hold after retraction.
+Regenerate both logs after changing the Copper graph. The scorecard requires
+the same scenario revision and equal, nonzero cycle counts.
 
 ## Run
 

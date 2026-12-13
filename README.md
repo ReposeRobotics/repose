@@ -5,9 +5,16 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/ReposeRobotics/repose/actions/workflows/ci.yml"><img src="https://github.com/ReposeRobotics/repose/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/ReposeRobotics/repose/actions/workflows/security-cra.yml"><img src="https://github.com/ReposeRobotics/repose/actions/workflows/security-cra.yml/badge.svg" alt="Security, CRA &amp; Post-Quantum Provenance"></a>
   <a href="https://app.codspeed.io/ReposeRobotics/repose?utm_source=badge"><img src="https://img.shields.io/endpoint?url=https://codspeed.io/badge.json" alt="CodSpeed"></a>
   <a href="https://github.com/ReposeRobotics/repose/actions/workflows/cflite_pr.yml"><img src="https://github.com/ReposeRobotics/repose/actions/workflows/cflite_pr.yml/badge.svg" alt="ClusterFuzzLite PR"></a>
   <a href="https://github.com/ReposeRobotics/repose/actions/workflows/cflite_batch.yml"><img src="https://github.com/ReposeRobotics/repose/actions/workflows/cflite_batch.yml/badge.svg" alt="ClusterFuzzLite batch"></a>
+  <br>
+  <a href="https://crates.io/crates/repose-cli"><img src="https://img.shields.io/crates/v/repose-cli.svg?label=repose-cli&color=C7FF3D&labelColor=09090A" alt="repose-cli on crates.io"></a>
+  <a href="components/libs/repose_crypto/README.md"><img src="https://img.shields.io/badge/PQ%20Crypto-Ed25519%20%2B%20ML--DSA--65-C7FF3D.svg?labelColor=09090A" alt="PQ Crypto: Ed25519 + ML-DSA-65"></a>
+  <a href="docs/ci-pipeline.md"><img src="https://img.shields.io/badge/SBOM-CycloneDX%201.6-C7FF3D.svg?labelColor=09090A" alt="SBOM: CycloneDX 1.6"></a>
+  <a href="docs/ci-pipeline.md"><img src="https://img.shields.io/badge/no__std-Arm64%20%7C%20Cortex--M-C7FF3D.svg?labelColor=09090A" alt="no_std: Arm64 | Cortex-M"></a>
   <a href="License.md"><img src="https://img.shields.io/badge/License-Apache_2.0-C7FF3D.svg?labelColor=09090A" alt="License: Apache 2.0"></a>
 </p>
 

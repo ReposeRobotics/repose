@@ -25,10 +25,8 @@ use serde::Serialize;
 
 /// What [`CuJointActionTask`] did with the action on its most recent cycle.
 ///
-/// Exposed via [`CuJointActionTask::last_report`] without changing the task's
-/// `CuTrajectoryFollowOutput<N>` output contract, so telemetry and incident
-/// triage can inspect step-clamping, joint-limit clamping, and requested delta
-/// magnitude.
+/// Logged alongside the setpoint as the second Copper output. Also available
+/// through [`CuJointActionTask::last_report`].
 #[derive(
     Default, Debug, Clone, Copy, PartialEq, Encode, Decode, Serialize, Deserialize, Reflect,
 )]
@@ -231,7 +229,7 @@ impl<const N: usize, const ACT: usize> Freezable for CuJointActionTask<N, ACT> {
 impl<const N: usize, const ACT: usize> CuTask for CuJointActionTask<N, ACT> {
     type Resources<'r> = ();
     type Input<'m> = input_msg!('m, CuPolicyAction<ACT>, CuJointStatePayload<N>);
-    type Output<'m> = output_msg!(CuTrajectoryFollowOutput<N>);
+    type Output<'m> = output_msg!(CuTrajectoryFollowOutput<N>, CuJointActionReport);
 
     fn new(cfg: Option<&ComponentConfig>, _res: Self::Resources<'_>) -> CuResult<Self>
     where
@@ -250,7 +248,10 @@ impl<const N: usize, const ACT: usize> CuTask for CuJointActionTask<N, ACT> {
         input: &Self::Input<'i>,
         output: &mut Self::Output<'o>,
     ) -> CuResult<()> {
+        let (output, report_out) = output;
         output.tov = input.1.tov;
+        report_out.tov = input.1.tov;
+        report_out.set_payload(CuJointActionReport::default());
         self.last_report = CuJointActionReport::default();
         let action = input.0.payload();
         let state = input.1.payload();
@@ -387,6 +388,7 @@ impl<const N: usize, const ACT: usize> CuTask for CuJointActionTask<N, ACT> {
         self.previous_target = target;
         self.has_target = true;
         self.last_report = report;
+        report_out.set_payload(report);
         output.set_payload(setpoint);
         Ok(())
     }

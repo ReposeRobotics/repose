@@ -20,6 +20,7 @@ use repose_policy_rl::CuPolicyStatus;
 use repose_safety::CuSafetyReport;
 use repose_safety::CuSafetyVerdict;
 use repose_trajectory::CuFollowStatus;
+use repose_trajectory::CuSetpointSource;
 use repose_trajectory::CuTrajectoryFollowOutput;
 use serde::Deserialize;
 use serde::Serialize;
@@ -59,7 +60,9 @@ pub struct CuCycleSample<const N: usize> {
     pub min_clearance: Option<Length>,
     /// Whether collision checking reported contact / safety-margin violation.
     pub in_collision: bool,
-    /// Whether the action adapter or safety shield clamped/limited the action
+    /// Selected input. None preserves direct policy operation without a mux.
+    pub mux_source: Option<CuSetpointSource>,
+    /// Whether the action adapter clamped/limited the action
     /// this cycle (step, translation, rotation, or singularity damping).
     pub action_clamped: bool,
     /// Monotonic planning scene revision observed on this cycle.
@@ -84,6 +87,7 @@ impl<const N: usize> CuCycleSample<N> {
             controller_status: None,
             min_clearance: None,
             in_collision: false,
+            mux_source: None,
             action_clamped: false,
             scene_revision: None,
             positions: None,
@@ -118,12 +122,8 @@ impl<const N: usize> CuCycleSample<N> {
         self
     }
 
-    /// Populates clearance, collision/violation state, shield clamping, and
-    /// scene revision from a [`CuSafetyReport`].
-    ///
-    /// Any non-clear verdict sets `action_clamped = true`; collision and
-    /// braking-lookahead holds (or negative finite clearance) set
-    /// `in_collision = true`.
+    /// Records shield clearance, collision/fence/lookahead holds and scene revision.
+    /// Shield interventions are independent of action adapter clamps.
     pub fn with_safety_report(&mut self, report: &CuSafetyReport) -> &mut Self {
         let clearance_m = report.min_clearance.get::<meter>();
         if clearance_m.is_finite() {
@@ -137,9 +137,6 @@ impl<const N: usize> CuCycleSample<N> {
         ) || (clearance_m.is_finite() && clearance_m < 0.0)
         {
             self.in_collision = true;
-        }
-        if !report.verdict.is_clear() {
-            self.action_clamped = true;
         }
         self.scene_revision = Some(report.scene_revision);
         self
@@ -220,6 +217,9 @@ pub enum CuIncidentBlame {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(default, deny_unknown_fields)]
 pub struct CuIncidentDetectorParams {
+    /// Stable identifier for the replay scenario and window, independent of model.
+    #[serde(default)]
+    pub scenario_id: Option<u64>,
     /// Context window before the trigger timestamp (default `3.0` s).
     pub pre_window: Time,
     /// Recovery/hold window after the trigger timestamp (default `2.0` s).
@@ -252,6 +252,7 @@ impl Default for CuIncidentDetectorParams {
             near_miss_threshold: Some(Length::new::<meter>(DEFAULT_NEAR_MISS_THRESHOLD_M)),
             max_position_step: None,
             clamp_burst_cycles: DEFAULT_CLAMP_BURST_CYCLES,
+            scenario_id: None,
             model_hash: None,
         }
     }
@@ -363,6 +364,9 @@ impl CuIncidentRecord {
 /// Run-wide aggregate summary and incident list for `ci.getrepose.dev` and Flightdeck.
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct CuIncidentSummary {
+    /// Stable identifier for the replay scenario and window, independent of model.
+    #[serde(default)]
+    pub scenario_id: Option<u64>,
     /// Total cycles observed by the detector.
     pub total_cycles: u64,
     /// Elapsed run duration in seconds (`(last_time_ns - first_time_ns) * 1e-9`).
@@ -377,7 +381,7 @@ pub struct CuIncidentSummary {
     pub policy_faults: usize,
     /// Number of controller fault edges (`CuControllerStatus::Fault`).
     pub controller_faults: usize,
-    /// Total cycles where `action_clamped` was `true`.
+    /// Selected policy cycles where `action_clamped` was `true`.
     pub clamped_cycles: u64,
     /// Minimum finite surface clearance (meters) across the entire run.
     pub min_clearance_m: Option<f64>,
@@ -399,21 +403,29 @@ impl CuIncidentSummary {
 #[derive(Default, Debug, Clone, Copy)]
 struct EpisodeFlags {
     has_policy_signal: bool,
-    has_collision_signal: bool,
+    has_trajectory_or_collision_signal: bool,
     has_env_change: bool,
     has_robot_fault: bool,
 }
 
 impl EpisodeFlags {
-    fn record_trigger(&mut self, trigger: CuIncidentTrigger, recent_scene_change: bool) {
+    fn record_trigger(
+        &mut self,
+        trigger: CuIncidentTrigger,
+        recent_scene_change: bool,
+        policy_active: bool,
+    ) {
         match trigger {
+            CuIncidentTrigger::SetpointDiscontinuity { .. } if !policy_active => {
+                self.has_trajectory_or_collision_signal = true;
+            }
             CuIncidentTrigger::PolicyFault
             | CuIncidentTrigger::ActionClampedBurst
             | CuIncidentTrigger::SetpointDiscontinuity { .. } => {
                 self.has_policy_signal = true;
             }
             CuIncidentTrigger::CollisionEntered | CuIncidentTrigger::NearMiss { .. } => {
-                self.has_collision_signal = true;
+                self.has_trajectory_or_collision_signal = true;
                 if recent_scene_change {
                     self.has_env_change = true;
                 }
@@ -428,7 +440,7 @@ impl EpisodeFlags {
     const fn resolve_blame(self) -> CuIncidentBlame {
         if self.has_policy_signal {
             CuIncidentBlame::LearnedPolicy
-        } else if self.has_collision_signal {
+        } else if self.has_trajectory_or_collision_signal {
             if self.has_env_change {
                 CuIncidentBlame::EnvironmentChange
             } else {
@@ -626,16 +638,19 @@ impl<const N: usize> CuIncidentDetector<N> {
 
         let mut triggers: Vec<CuIncidentTrigger> = Vec::new();
 
+        let policy_active = matches!(sample.mux_source, None | Some(CuSetpointSource::Policy));
         if let Some(status) = sample.policy_status {
             let policy_fault_now = status == CuPolicyStatus::Fault;
             if policy_fault_now && !self.in_policy_fault {
                 self.policy_faults = self.policy_faults.saturating_add(1);
-                triggers.push(CuIncidentTrigger::PolicyFault);
+                if policy_active {
+                    triggers.push(CuIncidentTrigger::PolicyFault);
+                }
             }
             self.in_policy_fault = policy_fault_now;
         }
 
-        if sample.action_clamped {
+        if policy_active && sample.action_clamped {
             self.clamped_cycles = self.clamped_cycles.saturating_add(1);
             self.consecutive_clamped = self.consecutive_clamped.saturating_add(1);
             if self.params.clamp_burst_cycles > 0
@@ -701,7 +716,8 @@ impl<const N: usize> CuIncidentDetector<N> {
 
             if coalesce {
                 for &t in &triggers {
-                    self.active_flags.record_trigger(t, recent_scene_change);
+                    self.active_flags
+                        .record_trigger(t, recent_scene_change, policy_active);
                 }
                 let blame = self.active_flags.resolve_blame();
                 if let Some(last) = self.incidents.last_mut() {
@@ -728,7 +744,7 @@ impl<const N: usize> CuIncidentDetector<N> {
                 };
                 let mut primary = first_trigger;
                 for &t in &triggers {
-                    flags.record_trigger(t, recent_scene_change);
+                    flags.record_trigger(t, recent_scene_change, policy_active);
                     if t.priority() > primary.priority() {
                         primary = t;
                     }
@@ -805,6 +821,7 @@ impl<const N: usize> CuIncidentDetector<N> {
     /// Builds a snapshot [`CuIncidentSummary`] without consuming the detector.
     pub fn summary(&self) -> CuIncidentSummary {
         CuIncidentSummary {
+            scenario_id: self.params.scenario_id,
             total_cycles: self.total_cycles,
             duration_s: self.duration_s(),
             model_hash: self.params.model_hash,
@@ -823,6 +840,7 @@ impl<const N: usize> CuIncidentDetector<N> {
     pub fn finish(self) -> CuIncidentSummary {
         let duration_s = self.duration_s();
         CuIncidentSummary {
+            scenario_id: self.params.scenario_id,
             total_cycles: self.total_cycles,
             duration_s,
             model_hash: self.params.model_hash,

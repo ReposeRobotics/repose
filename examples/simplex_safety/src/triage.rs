@@ -23,6 +23,7 @@ use repose_incident::CuCycleSample;
 use repose_incident::CuIncidentDetector;
 use repose_incident::CuIncidentDetectorParams;
 use repose_incident::CuIncidentSummary;
+use repose_incident::CuIncidentTrigger;
 use repose_kinematics::igus_rebel_chain;
 use repose_policy_rl::CuPolicyStatus;
 use repose_safety::CuSafetyVerdict;
@@ -126,6 +127,7 @@ fn analyze_run(
     let chain = igus_rebel_chain();
     let mut detector = CuIncidentDetector::<6>::from_params(CuIncidentDetectorParams {
         model_hash: Some(model_hash),
+        scenario_id: Some(1), // Simplex fixture, revision 1
         near_miss_threshold: Some(Length::new::<meter>(0.04)),
         ..CuIncidentDetectorParams::default()
     })?;
@@ -156,6 +158,10 @@ fn analyze_run(
         }
         if let Some(pol) = policy {
             sample.with_policy_action(pol);
+        }
+        sample.mux_source = mux_rep.map(|report| report.source);
+        if let Some(report) = cl.msgs.get_joint_action_outputs().1.payload() {
+            sample.with_joint_action_report(report);
         }
         if let Some(sp) = shield_sp {
             sample.with_follow_output(sp);
@@ -313,8 +319,16 @@ fn run_triage() -> CuResult<()> {
     if v1_summary.incidents.is_empty() {
         return Err(CuError::from("expected at least 1 incident in v1_rogue"));
     }
-    if !v2_summary.incidents.is_empty() {
-        return Err(CuError::from("expected 0 incidents in v2_safe"));
+    if !diff.comparable {
+        return Err(CuError::from("checkpoint scenario or cycle counts differ"));
+    }
+    if v2_summary.incidents.len() != 1
+        || v2_summary.incidents[0].primary_trigger != CuIncidentTrigger::ActionClampedBurst
+        || v2_summary.incidents[0].event_count != 1
+    {
+        return Err(CuError::from(
+            "expected only an adapter clamp burst in v2_safe",
+        ));
     }
     if !diff.passed_gate() {
         return Err(CuError::from("expected counterfactual diff to pass gate"));

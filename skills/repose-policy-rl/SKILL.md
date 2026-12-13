@@ -108,11 +108,10 @@ Inputs/outputs:
   `max_action_abs`, and `action_bound_policy` (`CuBoundPolicy`) fields.
 - Action chunker: `CuPolicyActionChunk<H, ACT>` → `CuPolicyAction<ACT>`.
 - Joint/Cartesian action: `CuPolicyAction<ACT>` + `CuJointStatePayload<N>` →
-  `CuTrajectoryFollowOutput<N>` (`CuJointActionTask::last_report()` exposes a
-  `CuJointActionReport` with `step_limited_mask`, `joint_limited_mask`,
-  `step_limited_count`, `joint_limited_count`, and `max_requested_delta_si`;
-  Cartesian also emits `CuCartesianActionReport`).
-  Connect it to `CuControllerTask<N>` in place of the trajectory follower.
+  `CuTrajectoryFollowOutput<N>` followed by `CuJointActionReport` or
+  `CuCartesianActionReport`. Wire the setpoint to the controller or mux and
+  the report to an observer for logging. `CuJointActionTask::last_report()`
+  mirrors the logged step and joint limit masks, counts and maximum requested delta.
 - Gripper action: `CuPolicyAction<ACT>` → `CuGripperCommandPayload` for
   `repose_io::CuGripperTask`.
 

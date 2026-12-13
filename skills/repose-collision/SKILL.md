@@ -156,6 +156,14 @@ per-cycle `CuCycleSample<N>` observations (built with `.with_joint_state`,
 `CuCheckpointDiff::compare(&baseline, &candidate)` regression gating. See
 `examples/simplex_safety/` for an end-to-end triage and resim workflow.
 
+
+Set `sample.mux_source` from the mux report. Omit it for direct policy control.
+Only selected policy clamps contribute to bursts. Shield holds never count
+as action clamps. Inactive policy faults still count against the gate.
+Use the same `CuIncidentDetectorParams::scenario_id` for replays of the same
+scenario and window. Missing or different IDs, empty runs and unequal cycle
+counts make `comparable` and `passed_gate()` false.
+
 ## Pitfalls
 
 - Planners and the pose planner snapshot the scene **once per job** and return

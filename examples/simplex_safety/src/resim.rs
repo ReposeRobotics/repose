@@ -112,6 +112,8 @@ fn compare(log_base: &Path, replay_log_base: &Path) -> CuResult<()> {
     for (ra, rb) in copperlists_reader::<default::CuStampedDataSet>(&mut a)
         .zip(copperlists_reader::<default::CuStampedDataSet>(&mut b))
     {
+        let report_match = ra.msgs.get_joint_action_outputs().1.payload()
+            == rb.msgs.get_joint_action_outputs().1.payload();
         let mux_match = ra.msgs.get_mux_outputs().0.payload()
             == rb.msgs.get_mux_outputs().0.payload()
             && ra.msgs.get_mux_outputs().1.payload() == rb.msgs.get_mux_outputs().1.payload();
@@ -120,7 +122,7 @@ fn compare(log_base: &Path, replay_log_base: &Path) -> CuResult<()> {
             && ra.msgs.get_shield_outputs().1.payload() == rb.msgs.get_shield_outputs().1.payload();
         let ctrl_match =
             ra.msgs.get_controller_output().payload() == rb.msgs.get_controller_output().payload();
-        if !(mux_match && shield_match && ctrl_match) && first_mismatch.is_none() {
+        if !(report_match && mux_match && shield_match && ctrl_match) && first_mismatch.is_none() {
             first_mismatch = Some(ra.id);
         }
         checked += 1;
@@ -131,7 +133,7 @@ fn compare(log_base: &Path, replay_log_base: &Path) -> CuResult<()> {
         )));
     }
     eprintln!(
-        "simplex-safety-resim: {checked} cycles bit-identical across mux, shield, and controller"
+        "simplex-safety-resim: {checked} cycles bit-identical across joint action reports, mux, shield, and controller"
     );
     Ok(())
 }

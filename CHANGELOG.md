@@ -31,6 +31,13 @@ may be breaking.
 
 ### Added
 
+- `repose audit init` writes `SECURITY.md`, CRA evidence templates under
+  `compliance/cra/` and a `.github/workflows/repose-ci.yml` that calls the
+  reusable project workflow. Existing files are kept. `repose new` runs it by
+  default (`--no-compliance` skips it). `repose audit` now reports documents
+  that still contain `TODO(repose-cra)` as `missing`, so `--strict` blocks
+  until every template field is answered.
+
 - Private vulnerability reporting, incident response procedures and daily
   RustSec monitoring of release snapshots and published CLI lockfiles.
   Release assets now include attested workspace and CLI lockfiles.

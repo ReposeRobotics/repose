@@ -25,7 +25,8 @@ just determinism    # 5-process determinism hash check across all 20 scenarios
 
 ## Reusable CI Pipeline for Downstream Robot Apps
 
-Projects created with `repose new my_robot` can add `.github/workflows/repose-ci.yml`
+Projects created with `repose new my_robot` (or prepared with `repose audit init`)
+already contain `.github/workflows/repose-ci.yml`, which calls this workflow
 to run `cargo test`, `cargo audit`, `repose bundle verify`, and `repose audit cra`
 (with CycloneDX 1.6 SBOM artifact upload and optional hybrid-signed CRA reports):
 

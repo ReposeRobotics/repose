@@ -163,3 +163,81 @@ fn linked_evidence_is_rejected() {
     std::os::unix::fs::symlink("Cargo.toml", tmp.path().join("SECURITY.md")).unwrap();
     run(tmp.path(), &["audit"], 2);
 }
+
+#[test]
+fn init_scaffolds_templates_that_block_strict_until_answered() {
+    let tmp = fixture();
+    let p = tmp.path();
+    fs::write(p.join("SECURITY.md"), "Existing policy").unwrap();
+    let out = run(p, &["audit", "init"], 0);
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.contains("kept     SECURITY.md"));
+    assert!(stdout.contains("created  compliance/cra/risk-assessment.md"));
+    assert_eq!(
+        fs::read_to_string(p.join("SECURITY.md")).unwrap(),
+        "Existing policy"
+    );
+    let risk = fs::read_to_string(p.join("compliance/cra/risk-assessment.md")).unwrap();
+    assert!(risk.starts_with("# cell cybersecurity risk assessment"));
+    let ci = fs::read_to_string(p.join(".github/workflows/repose-ci.yml")).unwrap();
+    assert!(ci.contains("repose-project-ci.yml@v0."));
+    assert!(ci.contains("verify-bundle: false"));
+    assert!(!ci.contains("{{repose_ref}}"));
+
+    let out = run(p, &["audit", "--json"], 0);
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let finding = |id: &str| {
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(finding("risk")["status"], "missing");
+    assert!(
+        finding("risk")["detail"]
+            .as_str()
+            .unwrap()
+            .contains("unanswered TODO(repose-cra)")
+    );
+    assert_eq!(finding("disclosure")["status"], "present");
+    run(p, &["audit", "--strict"], 2);
+
+    for entry in fs::read_dir(p.join("compliance/cra")).unwrap() {
+        let path = entry.unwrap().path();
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.replace("TODO(repose-cra)", "answered")).unwrap();
+    }
+    fs::write(
+        p.join("compliance/cra/cargo-audit.json"),
+        r#"{"vulnerabilities":{"count":0,"found":false,"list":[]}}"#,
+    )
+    .unwrap();
+    let out = run(p, &["audit", "--json"], 0);
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["evidence"].as_str().unwrap().ends_with(".md"))
+            .all(|f| f["status"] == "present")
+    );
+
+    let again = run(p, &["audit", "init", "--no-ci"], 0);
+    assert!(!String::from_utf8(again.stdout).unwrap().contains("created"));
+    run(p, &["audit", "init", "--bogus"], 1);
+    run(p, &["audit", "init", "--project", "missing"], 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn init_refuses_linked_directories() {
+    let tmp = fixture();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), tmp.path().join("compliance")).unwrap();
+    run(tmp.path(), &["audit", "init"], 1);
+    assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
+}

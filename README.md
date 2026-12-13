@@ -178,9 +178,12 @@ cd my_robot
 cargo run
 ```
 
-Run [`repose audit`](tools/repose-cli/README.md#cra-readiness-evidence) in the app
+`repose new` also writes `SECURITY.md`, fill-in CRA templates under
+`compliance/cra/` and a GitHub Actions workflow. Run
+[`repose audit`](tools/repose-cli/README.md#cra-readiness-evidence) in the app
 directory to review CRA evidence gaps, verify the signed deployment and
-compare its configuration with the project.
+compare its configuration with the project. Use `repose audit init` to add the
+templates to an existing project.
 
 `repose new` pulls the robot-app template from
 [repose-bridges](https://github.com/ReposeRobotics/repose-bridges), which keeps

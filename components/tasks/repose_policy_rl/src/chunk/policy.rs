@@ -75,6 +75,8 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuChunkPolicyTask<OBS, 
                 pin: params.model_hash,
                 limit: params.max_model_bytes,
                 signature: params.model_signature.as_ref(),
+                verification: params.model_verification,
+                ml_dsa: params.ml_dsa_signature.as_ref(),
             },
         )?;
         Ok(Self {
@@ -100,16 +102,16 @@ impl<const OBS: usize, const H: usize, const ACT: usize> Freezable
     for CuChunkPolicyTask<OBS, H, ACT>
 {
     fn freeze<E: Encoder>(&self, encoder: &mut E) -> Result<(), EncodeError> {
-        Encode::encode(&self.backend.metadata.model_hash, encoder)?;
+        Encode::encode(&self.backend.metadata.identity, encoder)?;
         Encode::encode(&self.cycle, encoder)?;
         Encode::encode(&self.last_status, encoder)
     }
 
     fn thaw<D: Decoder>(&mut self, decoder: &mut D) -> Result<(), DecodeError> {
-        let hash: crate::CuModelHash = Decode::decode(decoder)?;
-        if !self.backend.metadata.model_hash.matches(&hash) {
+        let identity: crate::CuModelIdentity = Decode::decode(decoder)?;
+        if !self.backend.metadata.identity.matches(&identity) {
             return Err(DecodeError::Other(
-                "repose-policy-rl: keyframe model SHA-256 mismatch",
+                "repose-policy-rl: keyframe model identity or verification mismatch",
             ));
         }
         self.cycle = Decode::decode(decoder)?;
@@ -146,7 +148,7 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuTask for CuChunkPolic
             self.last_status = CuPolicyStatus::Idle;
             self.cycle = 0;
             output.set_payload(CuPolicyActionChunk {
-                model_hash: Some(self.backend.metadata.model_hash),
+                model_identity: Some(self.backend.metadata.identity),
                 ..Default::default()
             });
             return Ok(());
@@ -204,7 +206,7 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuTask for CuChunkPolic
 
         self.last_status = status;
         output.set_payload(CuPolicyActionChunk {
-            model_hash: Some(self.backend.metadata.model_hash),
+            model_identity: Some(self.backend.metadata.identity),
             values,
             status,
         });

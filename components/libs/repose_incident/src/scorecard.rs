@@ -19,7 +19,7 @@ const DEFAULT_CLEARANCE_THRESHOLD_M: f64 = 0.02;
 /// let baseline = CuIncidentSummary {
 ///     scenario_id: Some(1),
 ///     total_cycles: 100,
-///     model_hash: Some(repose_policy_rl::CuModelHash([0x11; 32])),
+///     model_hash: Some(repose_policy_rl::CuModelHash([0x11; 48])),
 ///     collision_episodes: 1,
 ///     min_clearance_m: Some(-0.012),
 ///     ..CuIncidentSummary::default()
@@ -27,7 +27,7 @@ const DEFAULT_CLEARANCE_THRESHOLD_M: f64 = 0.02;
 /// let candidate = CuIncidentSummary {
 ///     scenario_id: Some(1),
 ///     total_cycles: 100,
-///     model_hash: Some(repose_policy_rl::CuModelHash([0x22; 32])),
+///     model_hash: Some(repose_policy_rl::CuModelHash([0x22; 48])),
 ///     collision_episodes: 0,
 ///     min_clearance_m: Some(0.034),
 ///     ..CuIncidentSummary::default()
@@ -45,8 +45,10 @@ pub struct CuCheckpointDiff {
     pub comparable: bool,
     /// Model hash of the baseline run.
     pub baseline_model_hash: Option<repose_policy_rl::CuModelHash>,
+    pub baseline_model_verification: Option<repose_policy_rl::CuModelVerification>,
     /// Model hash of the candidate checkpoint.
     pub candidate_model_hash: Option<repose_policy_rl::CuModelHash>,
+    pub candidate_model_verification: Option<repose_policy_rl::CuModelVerification>,
     /// Change in collision episodes (`candidate - baseline`; negative is better).
     pub collision_delta: i64,
     /// Change in near-miss episodes (`candidate - baseline`; negative is better).
@@ -138,7 +140,9 @@ impl CuCheckpointDiff {
                 && baseline.total_cycles > 0
                 && baseline.total_cycles == candidate.total_cycles,
             baseline_model_hash: baseline.model_hash,
+            baseline_model_verification: baseline.model_verification,
             candidate_model_hash: candidate.model_hash,
+            candidate_model_verification: candidate.model_verification,
             collision_delta,
             near_miss_delta,
             policy_fault_delta,

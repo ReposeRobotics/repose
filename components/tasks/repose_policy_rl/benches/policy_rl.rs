@@ -152,7 +152,7 @@ fn action_chunk_temporal_ensemble(bencher: Bencher) {
     })
     .unwrap();
     let fresh = CuMsg::new(Some(CuPolicyActionChunk::<50, 7> {
-        model_hash: None,
+        model_identity: None,
         values: core::array::from_fn(|s| {
             let phase = s as f32 * 0.02;
             [0.2 + phase, -0.1, 0.15, 0.05, -0.05, 0.1, 1.0 - phase]
@@ -179,7 +179,7 @@ fn action_chunk_replace(bencher: Bencher) {
     })
     .unwrap();
     let fresh = CuMsg::new(Some(CuPolicyActionChunk::<50, 7> {
-        model_hash: None,
+        model_identity: None,
         values: core::array::from_fn(|s| [s as f32 * 0.01; 7]),
         status: CuPolicyStatus::Fresh,
     }));
@@ -212,7 +212,7 @@ fn joint_action_delta(bencher: Bencher) {
     })
     .unwrap();
     let action = CuMsg::new(Some(CuPolicyAction::<6> {
-        model_hash: None,
+        model_identity: None,
         values: [0.4, -0.3, 0.25, -0.2, 0.5, -0.15],
         status: CuPolicyStatus::Fresh,
     }));
@@ -246,7 +246,7 @@ fn cartesian_action_vla(bencher: Bencher) {
     })
     .unwrap();
     let action = CuMsg::new(Some(CuPolicyAction::<7> {
-        model_hash: None,
+        model_identity: None,
         values: [0.2, -0.1, 0.15, 0.05, -0.05, 0.1, 0.2],
         status: CuPolicyStatus::Fresh,
     }));

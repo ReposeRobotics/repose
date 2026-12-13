@@ -139,8 +139,8 @@ impl<const OBS: usize> Default for CuPolicyObservation<OBS> {
 pub struct CuPolicyAction<const ACT: usize> {
     #[serde(with = "repose_kinematics::serde_arrays::f32_array")]
     pub values: [f32; ACT],
-    /// SHA-256 of the loaded model, absent for synthetic actions.
-    pub model_hash: Option<crate::CuModelHash>,
+    /// SHA-384 of the loaded model, absent for synthetic actions.
+    pub model_identity: Option<crate::CuModelIdentity>,
     pub status: CuPolicyStatus,
 }
 
@@ -148,7 +148,7 @@ impl<const ACT: usize> Default for CuPolicyAction<ACT> {
     fn default() -> Self {
         Self {
             values: [0.0; ACT],
-            model_hash: None,
+            model_identity: None,
             status: CuPolicyStatus::Idle,
         }
     }
@@ -175,8 +175,8 @@ impl<const ACT: usize> Default for CuPolicyAction<ACT> {
 pub struct CuPolicyActionChunk<const H: usize, const ACT: usize> {
     #[serde(with = "chunk_array")]
     pub values: [[f32; ACT]; H],
-    /// SHA-256 of the loaded model, absent for synthetic actions.
-    pub model_hash: Option<crate::CuModelHash>,
+    /// SHA-384 of the loaded model, absent for synthetic actions.
+    pub model_identity: Option<crate::CuModelIdentity>,
     pub status: CuPolicyStatus,
 }
 
@@ -184,7 +184,7 @@ impl<const H: usize, const ACT: usize> Default for CuPolicyActionChunk<H, ACT> {
     fn default() -> Self {
         Self {
             values: [[0.0; ACT]; H],
-            model_hash: None,
+            model_identity: None,
             status: CuPolicyStatus::Idle,
         }
     }
@@ -205,7 +205,7 @@ mod tests {
         assert_eq!(back, observation);
 
         let action = CuPolicyAction::<40> {
-            model_hash: None,
+            model_identity: None,
             values: core::array::from_fn(|i| -(i as f32)),
             status: CuPolicyStatus::Held,
         };
@@ -218,7 +218,7 @@ mod tests {
         assert_eq!(decoded, action);
 
         let chunk = CuPolicyActionChunk::<50, 40> {
-            model_hash: None,
+            model_identity: None,
             values: core::array::from_fn(|s| core::array::from_fn(|j| (s * 40 + j) as f32 * 0.25)),
             status: CuPolicyStatus::Fresh,
         };
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn chunk_serde_rejects_mismatched_horizon_or_width() {
         let two_by_three = CuPolicyActionChunk::<2, 3> {
-            model_hash: None,
+            model_identity: None,
             values: [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]],
             status: CuPolicyStatus::Fresh,
         };

@@ -54,7 +54,7 @@ impl<const ACT: usize> Default for ChunkSlot<ACT> {
 /// let (ctx, _clock) = CuContext::new_mock_clock();
 ///
 /// let c0 = CuMsg::new(Some(CuPolicyActionChunk {
-///     model_hash: None,
+///     model_identity: None,
 ///     values: [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]],
 ///     status: CuPolicyStatus::Fresh,
 /// }));
@@ -64,7 +64,7 @@ impl<const ACT: usize> Default for ChunkSlot<ACT> {
 ///
 /// // Next cycle: a second chunk overlaps step 1 ([3.0, 4.0] and [5.0, 8.0]).
 /// let c1 = CuMsg::new(Some(CuPolicyActionChunk {
-///     model_hash: None,
+///     model_identity: None,
 ///     values: [[5.0, 8.0], [7.0, 10.0], [9.0, 12.0]],
 ///     status: CuPolicyStatus::Fresh,
 /// }));
@@ -86,7 +86,7 @@ pub struct CuActionChunkTask<const H: usize, const ACT: usize> {
     steps_since_fresh: usize,
     #[reflect(ignore)]
     last_action: [f32; ACT],
-    model_hash: Option<crate::CuModelHash>,
+    model_identity: Option<crate::CuModelIdentity>,
     faulted: bool,
 }
 
@@ -137,7 +137,7 @@ impl<const H: usize, const ACT: usize> CuActionChunkTask<H, ACT> {
             steps_since_fresh: 0,
             last_action: [0.0; ACT],
             faulted: false,
-            model_hash: None,
+            model_identity: None,
         })
     }
 
@@ -159,7 +159,7 @@ impl<const H: usize, const ACT: usize> CuActionChunkTask<H, ACT> {
         self.reset();
         self.faulted = true;
         CuPolicyAction {
-            model_hash: self.model_hash,
+            model_identity: self.model_identity,
             values: [0.0; ACT],
             status: CuPolicyStatus::Fault,
         }
@@ -167,7 +167,7 @@ impl<const H: usize, const ACT: usize> CuActionChunkTask<H, ACT> {
 
     fn idle_action(&self) -> CuPolicyAction<ACT> {
         CuPolicyAction {
-            model_hash: self.model_hash,
+            model_identity: self.model_identity,
             values: [0.0; ACT],
             status: CuPolicyStatus::Idle,
         }
@@ -234,7 +234,7 @@ impl<const H: usize, const ACT: usize> CuActionChunkTask<H, ACT> {
 
 impl<const H: usize, const ACT: usize> Freezable for CuActionChunkTask<H, ACT> {
     fn freeze<E: Encoder>(&self, encoder: &mut E) -> Result<(), EncodeError> {
-        Encode::encode(&self.model_hash, encoder)?;
+        Encode::encode(&self.model_identity, encoder)?;
         Encode::encode(&self.slots, encoder)?;
         Encode::encode(&self.head, encoder)?;
         Encode::encode(&self.step_cycle, encoder)?;
@@ -244,7 +244,7 @@ impl<const H: usize, const ACT: usize> Freezable for CuActionChunkTask<H, ACT> {
     }
 
     fn thaw<D: Decoder>(&mut self, decoder: &mut D) -> Result<(), DecodeError> {
-        let model_hash = Decode::decode(decoder)?;
+        let model_identity = Decode::decode(decoder)?;
         let slots: [ChunkSlot<ACT>; H] = Decode::decode(decoder)?;
         let head: usize = Decode::decode(decoder)?;
         let step_cycle: u32 = Decode::decode(decoder)?;
@@ -256,7 +256,7 @@ impl<const H: usize, const ACT: usize> Freezable for CuActionChunkTask<H, ACT> {
                 "repose-policy-rl: thawed CuActionChunkTask indices out of bounds",
             ));
         }
-        self.model_hash = model_hash;
+        self.model_identity = model_identity;
         self.slots = slots;
         self.head = head;
         self.step_cycle = step_cycle;
@@ -293,9 +293,9 @@ impl<const H: usize, const ACT: usize> CuTask for CuActionChunkTask<H, ACT> {
 
         if let Some(chunk) = input.payload() {
             // Never ensemble or hold predictions across model changes.
-            if self.model_hash != chunk.model_hash {
+            if self.model_identity != chunk.model_identity {
                 self.reset();
-                self.model_hash = chunk.model_hash;
+                self.model_identity = chunk.model_identity;
             }
             match chunk.status {
                 CuPolicyStatus::Idle => {
@@ -321,7 +321,7 @@ impl<const H: usize, const ACT: usize> CuTask for CuActionChunkTask<H, ACT> {
 
         if self.faulted {
             output.set_payload(CuPolicyAction {
-                model_hash: self.model_hash,
+                model_identity: self.model_identity,
                 values: [0.0; ACT],
                 status: CuPolicyStatus::Fault,
             });
@@ -330,7 +330,7 @@ impl<const H: usize, const ACT: usize> CuTask for CuActionChunkTask<H, ACT> {
 
         if self.step_cycle > 0 {
             let held = CuPolicyAction {
-                model_hash: self.model_hash,
+                model_identity: self.model_identity,
                 values: self.last_action,
                 status: CuPolicyStatus::Held,
             };
@@ -362,7 +362,7 @@ impl<const H: usize, const ACT: usize> CuTask for CuActionChunkTask<H, ACT> {
         self.step_cycle = 1;
         self.advance_step_if_complete();
         output.set_payload(CuPolicyAction {
-            model_hash: self.model_hash,
+            model_identity: self.model_identity,
             values,
             status: CuPolicyStatus::Fresh,
         });

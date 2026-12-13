@@ -92,7 +92,7 @@ impl CuPolicyBackend {
         checks: crate::provenance::ModelChecks<'_>,
         output_shape_error: &'static str,
     ) -> CuResult<Self> {
-        let (bytes, model_hash) = checks.read(path)?;
+        let (bytes, identity) = checks.read(path)?;
         let mut framework = tract_onnx::onnx();
         framework.provider = Arc::new(EmbeddedOnly);
         let proto = framework
@@ -102,7 +102,7 @@ impl CuPolicyBackend {
             .model_for_proto_model(&proto)
             .map_err(|e| backend_error("repose-policy-rl: cannot parse ONNX model", e))?;
         let metadata = crate::CuModelMetadata {
-            model_hash,
+            identity,
             ir_version: proto.ir_version,
             producer_name: proto.producer_name,
             producer_version: proto.producer_version,

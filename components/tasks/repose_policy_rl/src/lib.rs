@@ -70,10 +70,10 @@
 //!
 //! Decimation and chunk stepping count cycles, not wall time, and all task
 //! state round-trips through `Freezable`, so replay is cycle-exact. Pin
-//! `model_hash` (64 SHA-256 hex digits) in RON to reject a different file at
+//! `model_hash` (96 SHA-384 hex digits) in RON to reject a different file at
 //! startup. Both policy tasks hash every file, publish the digest with every
 //! action or chunk, and refuse mismatched keyframes even without a pin.
-//! Optional [`CuModelSignature`] verifies the raw file against a trusted key.
+//! Use [`CuModelVerification::HybridRequired`] to require Ed25519 and ML-DSA-65.
 //! The single-step policy period is
 //! `decimation / rate_target_hz` (for chunked policies, each step's period is
 //! `step_decimation / rate_target_hz`) and must equal the period the policy
@@ -112,7 +112,9 @@ mod observation;
 mod payload;
 mod policy;
 mod provenance;
-pub use provenance::{CuModelHash, CuModelMetadata, CuModelSignature};
+pub use provenance::{
+    CuModelHash, CuModelIdentity, CuModelMetadata, CuModelSignature, CuModelVerification,
+};
 
 pub use action::CuJointActionKind;
 pub use action::CuJointActionParams;

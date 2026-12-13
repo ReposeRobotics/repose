@@ -136,7 +136,7 @@ fn params_round_trip_and_typo_rejection() {
     "model": "{}",
     "decimation": 2,
     "previous_action": true,
-    "model_hash": "ff5497b2f498af2094e5c6b22424f0f4965bcbc9d74221da91d34d8404e704ed",
+    "model_hash": "6eb661703f8fe19046e64f7cc7d4ff871f6d2d69b02831aef71bb61e274770db3906fbf087cbf52296f74c2a6b2c3157",
 }}"#,
         fixture("identity_4.onnx")
     );
@@ -231,7 +231,7 @@ fn hash_mismatch_is_rejected_and_correct_hash_accepted() {
     let bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
     let hash = crate::CuModelHash::from_bytes(&bytes);
     let wrong = CuPolicyParams::<4, 4, 4> {
-        model_hash: Some(crate::CuModelHash([0; 32])),
+        model_hash: Some(crate::CuModelHash([0; 48])),
         ..identity_params()
     };
     assert!(CuPolicyTask::from_params(wrong).is_err());
@@ -395,7 +395,7 @@ fn freeze_thaw_resumes_identically() {
     task.freeze(&mut encoder).unwrap();
     let len = encoder.into_writer().bytes_written();
 
-    assert_eq!(action.model_hash, Some(task.model_metadata().model_hash));
+    assert_eq!(action.model_identity, Some(task.model_metadata().identity));
     let mut restored = CuPolicyTask::from_params(params).unwrap();
     let mut wrong = bytes;
     wrong[0] ^= 1;
@@ -796,7 +796,7 @@ fn chunk_policy_loads_fixed_and_dynamic_batch_and_rejects_wrong_shapes() {
     assert!(
         CuChunkPolicyTask::<4, 3, 2>::from_params(CuChunkPolicyParams {
             model: fixture("chunk_4_3_2.onnx"),
-            model_hash: Some(crate::CuModelHash([42; 32])),
+            model_hash: Some(crate::CuModelHash([42; 48])),
             ..CuChunkPolicyParams::default()
         })
         .is_err()
@@ -827,7 +827,7 @@ fn chained_observation_chunk_policy_and_temporal_ensembler() {
     .unwrap();
 
     let (ctx, _clock) = CuContext::new_mock_clock();
-    let digest = chunk_policy.model_metadata().model_hash;
+    let digest = chunk_policy.model_metadata().identity;
     let mut run_cycle = |state: Option<CuJointStatePayload<2>>| -> CuPolicyAction<2> {
         let obs = observe(&mut obs_task, state, Some(goal2([3.0, 6.0])));
         let obs_msg = CuMsg::new(obs);
@@ -837,7 +837,7 @@ fn chained_observation_chunk_policy_and_temporal_ensembler() {
             .unwrap();
         let mut act_msg = CuMsg::default();
         ensembler.process(&ctx, &chunk_msg, &mut act_msg).unwrap();
-        assert_eq!(act_msg.payload().unwrap().model_hash, Some(digest));
+        assert_eq!(act_msg.payload().unwrap().model_identity, Some(digest));
         act_msg.payload().unwrap().clone()
     };
 
@@ -1199,7 +1199,7 @@ fn signed_model_is_verified_before_loading_and_read_is_bounded() {
         signature: hex::encode(key.sign(&bytes).to_bytes()),
     };
     let config: ComponentConfig = ron::from_str(&format!(
-        r#"#![enable(unwrap_newtypes)] {{"model": "{}", "max_model_bytes": {}, "model_signature": (public_key: "{}", signature: "{}")}}"#,
+        r#"#![enable(unwrap_newtypes)] {{"model": "{}", "max_model_bytes": {}, "model_verification": "ed25519", "model_signature": (public_key: "{}", signature: "{}")}}"#,
         fixture("identity_4.onnx"), bytes.len(), signature.public_key, signature.signature
     )).unwrap();
     let mut params: CuPolicyParams<4, 4, 4> = config.deserialize_into().unwrap();
@@ -1208,7 +1208,7 @@ fn signed_model_is_verified_before_loading_and_read_is_bounded() {
     assert!(task.model_metadata().ir_version > 0);
     assert!(!task.model_metadata().opsets.is_empty());
     assert_eq!(
-        task.model_metadata().model_hash,
+        task.model_metadata().identity.sha384,
         crate::CuModelHash::from_bytes(&bytes)
     );
     params.max_model_bytes -= 1;
@@ -1239,4 +1239,71 @@ fn invalid_limits_and_legacy_pins_fail_closed() {
         .unwrap();
         assert!(cfg.deserialize_into::<CuPolicyParams<4, 4, 4>>().is_err());
     }
+}
+
+#[test]
+fn hybrid_requires_both_signatures_and_replay_preserves_policy() {
+    use crate::{CuModelSignature, CuModelVerification};
+    use ed25519_dalek::Signer as _;
+    use ml_dsa::{Keypair, MlDsa65, Signer as _};
+
+    let bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
+    let ed = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+    let pq = ml_dsa::SigningKey::<MlDsa65>::from_seed(&[4; 32].into());
+    let mut params = identity_params();
+    params.model_verification = CuModelVerification::HybridRequired;
+    params.model_signature = Some(CuModelSignature {
+        public_key: hex::encode(ed.verifying_key().as_bytes()),
+        signature: hex::encode(ed.sign(&bytes).to_bytes()),
+    });
+    params.ml_dsa_signature = Some(CuModelSignature {
+        public_key: hex::encode(pq.verifying_key().encode()),
+        signature: hex::encode(pq.sign(&bytes).encode()),
+    });
+    let mut task = CuPolicyTask::from_params(params.clone()).unwrap();
+    let (_, action) = run(&mut task, features([1.0; 4]));
+    assert_eq!(
+        action.model_identity.unwrap().verification,
+        CuModelVerification::HybridRequired
+    );
+
+    let mut keyframe = [0; 256];
+    let mut encoder = bincode::enc::EncoderImpl::new(
+        bincode::enc::write::SliceWriter::new(&mut keyframe),
+        bincode::config::standard(),
+    );
+    task.freeze(&mut encoder).unwrap();
+    let len = encoder.into_writer().bytes_written();
+    let mut unsigned = CuPolicyTask::from_params(identity_params()).unwrap();
+    assert!(
+        unsigned
+            .thaw(&mut bincode::de::DecoderImpl::new(
+                bincode::de::read::SliceReader::new(&keyframe[..len]),
+                bincode::config::standard(),
+                (),
+            ))
+            .is_err()
+    );
+
+    for ed_missing in [true, false] {
+        let mut bad = params.clone();
+        if ed_missing {
+            bad.model_signature = None;
+        } else {
+            bad.ml_dsa_signature = None;
+        }
+        assert!(CuPolicyTask::from_params(bad).is_err());
+    }
+    for mode in [CuModelVerification::HashOnly, CuModelVerification::Ed25519] {
+        let mut bad = params.clone();
+        bad.model_verification = mode;
+        assert!(CuPolicyTask::from_params(bad).is_err());
+    }
+    let mut bad = params.clone();
+    bad.model_signature.as_mut().unwrap().signature = hex::encode(ed.sign(b"other").to_bytes());
+    assert!(CuPolicyTask::from_params(bad).is_err());
+    params.ml_dsa_signature.as_mut().unwrap().signature = hex::encode(pq.sign(b"other").encode());
+    assert!(CuPolicyTask::from_params(params.clone()).is_err());
+    params.ml_dsa_signature.as_mut().unwrap().signature.clear();
+    assert!(CuPolicyTask::from_params(params).is_err());
 }

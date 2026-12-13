@@ -37,7 +37,7 @@ pub enum CuBoundPolicy {
 /// ```ron
 /// config: {
 ///     "model": "policy.onnx",
-///     "model_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+///     "model_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 ///     "decimation": 1,
 ///     "previous_action": true,
 ///     "max_observation_abs": 10.0,
@@ -60,15 +60,21 @@ pub struct CuPolicyParams<const IN: usize, const OBS: usize, const ACT: usize> {
     /// Required: an empty path is rejected by [`Self::validate`].
     #[serde(default)]
     pub model: String,
-    /// Optional trusted SHA-256 pin (64 hex digits). Every load computes and logs the digest.
+    /// Optional trusted SHA-384 pin (96 hex digits). Every load computes and logs the digest.
     #[serde(default)]
     pub model_hash: Option<crate::CuModelHash>,
     /// Maximum regular file size in bytes (default 256 MiB).
     #[serde(default = "crate::provenance::default_max_model_bytes")]
     pub max_model_bytes: u64,
-    /// Optional detached signature checked before parsing.
+    /// Required signature checks. Defaults to hash_only.
+    #[serde(default)]
+    pub model_verification: crate::CuModelVerification,
+    /// Detached Ed25519 signature for ed25519 or hybrid_required.
     #[serde(default)]
     pub model_signature: Option<crate::CuModelSignature>,
+    /// Detached ML-DSA-65 signature for hybrid_required.
+    #[serde(default)]
+    pub ml_dsa_signature: Option<crate::CuModelSignature>,
     /// Infer every `decimation`-th cycle and hold the action in between.
     /// Counts cycles, not wall time, so replay is cycle-exact. The policy
     /// period is `decimation / rate_target_hz` and must equal the period the
@@ -118,6 +124,8 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> Default for CuPolicyPa
             model_hash: None,
             max_model_bytes: crate::provenance::default_max_model_bytes(),
             model_signature: None,
+            model_verification: Default::default(),
+            ml_dsa_signature: None,
             decimation: default_decimation(),
             previous_action: false,
             max_observation_abs: None,
@@ -133,6 +141,10 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> CuPolicyParams<IN, OBS
     /// and that `OBS` is `IN + ACT` with `previous_action` or `IN` without it.
     pub fn validate(&self) -> CuResult<()> {
         crate::provenance::validate_limit(self.max_model_bytes)?;
+        self.model_verification.validate(
+            self.model_signature.as_ref(),
+            self.ml_dsa_signature.as_ref(),
+        )?;
         if self.model.is_empty() {
             return Err(CuError::from(
                 "repose-policy-rl: missing required 'model' path",
@@ -239,6 +251,8 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> CuPolicyTask<IN, OBS, 
                 pin: params.model_hash,
                 limit: params.max_model_bytes,
                 signature: params.model_signature.as_ref(),
+                verification: params.model_verification,
+                ml_dsa: params.ml_dsa_signature.as_ref(),
             },
         )?;
         Ok(Self {
@@ -274,17 +288,17 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> CuPolicyTask<IN, OBS, 
 
 impl<const IN: usize, const OBS: usize, const ACT: usize> Freezable for CuPolicyTask<IN, OBS, ACT> {
     fn freeze<E: Encoder>(&self, encoder: &mut E) -> Result<(), EncodeError> {
-        Encode::encode(&self.backend.metadata.model_hash, encoder)?;
+        Encode::encode(&self.backend.metadata.identity, encoder)?;
         Encode::encode(&self.last_action, encoder)?;
         Encode::encode(&self.cycle, encoder)?;
         Encode::encode(&self.last_status, encoder)
     }
 
     fn thaw<D: Decoder>(&mut self, decoder: &mut D) -> Result<(), DecodeError> {
-        let hash: crate::CuModelHash = Decode::decode(decoder)?;
-        if !self.backend.metadata.model_hash.matches(&hash) {
+        let identity: crate::CuModelIdentity = Decode::decode(decoder)?;
+        if !self.backend.metadata.identity.matches(&identity) {
             return Err(DecodeError::Other(
-                "repose-policy-rl: keyframe model SHA-256 mismatch",
+                "repose-policy-rl: keyframe model identity or verification mismatch",
             ));
         }
         self.last_action = Decode::decode(decoder)?;
@@ -326,7 +340,7 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> CuTask for CuPolicyTas
             self.cycle = 0;
             observation_out.set_payload(CuPolicyObservation::default());
             action_out.set_payload(CuPolicyAction {
-                model_hash: Some(self.backend.metadata.model_hash),
+                model_identity: Some(self.backend.metadata.identity),
                 values: [0.0; ACT],
                 status: CuPolicyStatus::Idle,
             });
@@ -400,7 +414,7 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> CuTask for CuPolicyTas
         };
         self.last_status = status;
         action_out.set_payload(CuPolicyAction {
-            model_hash: Some(self.backend.metadata.model_hash),
+            model_identity: Some(self.backend.metadata.identity),
             values,
             status,
         });

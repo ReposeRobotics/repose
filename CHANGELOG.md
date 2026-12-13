@@ -15,14 +15,17 @@ may be breaking.
   hold cycles. Shield interventions no longer count as policy clamps.
   Set `CuIncidentDetectorParams::scenario_id` for checkpoint comparisons.
   The gate requires matching known IDs and equal, nonzero cycle counts.
-- REP-65 replaces numeric FNV pins with 64-digit SHA-256 hex strings in
+- REP-65 replaces numeric FNV pins with 96-digit SHA-384 hex strings in
   `repose-policy-rl` and `repose-incident`. Recompute pins from trusted ONNX
   files. Policy actions, chunks, keyframes and incident samples have new
   encodings. Old logs and keyframes require the original reader.
 - Both policy tasks require self-contained regular files (256 MiB default,
   configurable with `max_model_bytes`). They expose ONNX metadata, optionally
-  verify detached Ed25519 signatures and reject keyframes for other models.
-  Incident runs reject conflicting model identities.
+  verify detached signatures and reject keyframes for other models or policies.
+  Set `model_verification` to `hash_only` (default), `ed25519`, or
+  `hybrid_required` (Ed25519 and ML-DSA-65). Existing Ed25519 configs must
+  explicitly select `ed25519`. Actions and chunks carry `model_identity`.
+  Incident records and scorecards report the verified policy and SHA-384 digest.
 
 ## [0.11.0] - 2026-12-13
 

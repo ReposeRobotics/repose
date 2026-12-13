@@ -538,7 +538,7 @@ impl CuTask for ScriptedPolicy {
         };
         output.tov = Tov::Time(ctx.now());
         output.set_payload(CuPolicyAction {
-            model_hash: None,
+            model_identity: None,
             values,
             status,
         });

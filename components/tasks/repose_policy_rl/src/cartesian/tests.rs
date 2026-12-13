@@ -56,7 +56,7 @@ fn state(q: [f64; 6]) -> CuJointStatePayload<6> {
 
 fn action<const ACT: usize>(values: [f32; ACT], status: CuPolicyStatus) -> CuPolicyAction<ACT> {
     CuPolicyAction {
-        model_hash: None,
+        model_identity: None,
         values,
         status,
     }

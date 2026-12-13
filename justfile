@@ -263,7 +263,16 @@ security-ci:
         --report "$tmp/cra-evidence/report.json" \
         --sbom "$tmp/cra-evidence/sbom.cdx.json" \
         --cargo-audit workspace=compliance/cra/cargo-audit.json \
-        --cargo-audit repose-cli="$tmp/repose-cli-cargo-audit.json"
+        --cargo-audit repose-cli="$tmp/repose-cli-cargo-audit.json" \
+        --require scope \
+        --require risk \
+        --require defaults \
+        --require disclosure \
+        --require support \
+        --require updates \
+        --require reporting \
+        --require testing \
+        --require technical-file
 
     if [ "$ws_rc" -ne 0 ] || [ "$cli_rc" -ne 0 ] || [ "$cra_rc" -ne 0 ]; then
         echo "security-ci: failed (ws_audit=$ws_rc, cli_audit=$cli_rc, cra=$cra_rc)" >&2

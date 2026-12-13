@@ -35,9 +35,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p compliance/cra
-          cargo audit --json > compliance/cra/cargo-audit.json || true
+          cargo audit --json > compliance/cra/cargo-audit.json
 
-          cargo build --release --manifest-path tools/repose-cli/Cargo.toml
+          cargo generate-lockfile --manifest-path tools/repose-cli/Cargo.toml
+          cargo build --locked --release --manifest-path tools/repose-cli/Cargo.toml
           repose_bin="./tools/repose-cli/target/release/repose"
 
           rm -rf release-evidence
@@ -48,6 +49,9 @@ jobs:
           fi
 
           cp compliance/cra/cargo-audit.json release-evidence/cargo-audit.json
+          cp Cargo.lock release-evidence/workspace.lock
+          cp tools/repose-cli/Cargo.lock release-evidence/repose-cli.lock
+          cargo audit --file release-evidence/repose-cli.lock --json > release-evidence/cli-audit.json
 
           key_file=""
           root_pub_file=""
@@ -87,6 +91,7 @@ jobs:
             --report release-evidence/report.json \
             --sbom release-evidence/sbom.cdx.json \
             --cargo-audit workspace=release-evidence/cargo-audit.json \
+            --cargo-audit cli=release-evidence/cli-audit.json \
             --summary-out "$GITHUB_STEP_SUMMARY"
 
           (
@@ -98,6 +103,8 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
+            release-evidence/workspace.lock
+            release-evidence/repose-cli.lock
             release-evidence/sbom.cdx.json
             release-evidence/report.json
             release-evidence/SHA384SUMS.txt
@@ -122,4 +129,4 @@ jobs:
             echo "repose-cli ${cli_version} is already published on crates.io; skipping"
             exit 0
           fi
-          cargo publish --allow-dirty --manifest-path tools/repose-cli/Cargo.toml
+          cargo publish --locked --allow-dirty --manifest-path tools/repose-cli/Cargo.toml

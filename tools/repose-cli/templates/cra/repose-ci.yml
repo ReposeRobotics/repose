@@ -17,8 +17,10 @@ jobs:
     with:
       project-dir: "."
       verify-bundle: true
-      # Set to true once every TODO(repose-cra) in compliance/cra/ is resolved.
+      # Set to true once every TODO(repose-cra) is resolved and deployment/
+      # holds a signed bundle. Strict mode blocks on either.
       strict-cra: false
     secrets:
-      # Optional Audit-role key that signs the exported CRA report.
-      REPOSE_AUDIT_KEY_JSON: ${{ secrets.REPOSE_AUDIT_KEY_JSON }}
+      # Optional Audit-role key that signs the exported CRA report. Withheld
+      # from pull requests, which run unreviewed code on the same runner.
+      REPOSE_AUDIT_KEY_JSON: ${{ github.event_name != 'pull_request' && secrets.REPOSE_AUDIT_KEY_JSON || '' }}

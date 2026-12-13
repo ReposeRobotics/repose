@@ -10,7 +10,7 @@ name: Repose Robot Project CI (Reusable)
 #         verify-bundle: true
 #         strict-cra: false
 #       secrets:
-#         REPOSE_AUDIT_KEY_JSON: ${{ secrets.REPOSE_AUDIT_KEY_JSON }}
+#         REPOSE_AUDIT_KEY_JSON: ${{ github.event_name != 'pull_request' && secrets.REPOSE_AUDIT_KEY_JSON || '' }}
 
 on:
   workflow_call:

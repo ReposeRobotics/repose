@@ -171,6 +171,10 @@ cd my_robot
 cargo run
 ```
 
+Run [`repose audit`](tools/repose-cli/README.md#cra-readiness-evidence) in the app
+directory to review CRA evidence gaps, verify the signed deployment and
+compare its configuration with the project.
+
 `repose new` pulls the robot-app template from
 [repose-bridges](https://github.com/ReposeRobotics/repose-bridges), which keeps
 the hardware bridges separate from this repository. The default profile is a

@@ -62,3 +62,77 @@ The `ur5e` and `igus_rebel` profiles can move physical hardware. Check the
 controller address in `copperconfig.ron` before starting either profile.
 
 [Getting started](https://getrepose.dev/get-started)
+
+## CRA readiness evidence
+
+Run the offline collector from a Rust robot project or a Cargo workspace.
+`repose audit` defaults to the CRA profile. It reads local evidence without
+building the project, fetching advisories or executing project scripts.
+
+```sh
+repose audit
+repose audit cra --project my_robot --json
+# From the project root, prepare the scanner input separately
+mkdir -p compliance/cra
+cargo audit --json > compliance/cra/cargo-audit.json
+repose audit --strict --out evidence-v1
+```
+
+The optional scanner input comes from `cargo-audit`. Preserve its exit status
+in CI. The collector reports vulnerability and warning counts. Check the
+database age, filters, ignored advisories and matching lockfile manually.
+The collector cannot establish the authenticity or freshness of supplied files.
+
+| Finding | Evidence under the project root |
+|---|---|
+| Project and inventory | `Cargo.toml`, `Cargo.lock` |
+| Coordinated disclosure | `SECURITY.md` |
+| Vulnerability scan | `compliance/cra/cargo-audit.json` |
+| Scope and risk | `compliance/cra/applicability.md`, `risk-assessment.md` in the same folder |
+| Secure defaults and testing | `compliance/cra/secure-defaults.md`, `security-tests.md` in the same folder |
+| Lifecycle and reporting | `compliance/cra/support.md`, `updates.md`, `incident-response.md` in the same folder |
+| Technical file | `compliance/cra/technical-documentation.md` |
+| Deployment integrity | `deployment/`, `trust/` and the project's `copperconfig.ron` |
+
+`verified` applies only to cryptographic checks and configuration matches.
+The default root comes from the same project. Pass an independently provisioned
+`--root-pub FILE` for an external trust anchor. Deployment verification uses
+the system clock and the trust store's version floor. It does not track
+historical versions. `present` means a file was read and fingerprinted.
+Markdown is checked for non-empty UTF-8 only. Evidence files are limited to
+16 MiB each and may not be symlinks. `review` requires a human decision.
+
+Exit 0 means collection completed without blocking findings. Exit 1 indicates
+a command or export error. Exit 2 indicates a failed check, including a
+reported vulnerability, malformed evidence, tampering or configuration drift.
+`--strict` also blocks on missing inputs. Reports remain available on exit 2.
+These are project conventions for selected [CRA requirements](https://eur-lex.europa.eu/eli/reg/2024/2847/oj/eng).
+They cannot determine legal applicability or certify conformity.
+
+### Export and verify
+
+`--out` creates a new directory under an existing parent. `report.json`
+contains SHA-384 evidence digests and the digest of `sbom.cdx.json` when a
+valid lockfile was available. The [CycloneDX 1.6](https://cyclonedx.org/docs/1.6/json/)
+inventory includes all locked packages, including development and optional
+dependencies. Reconcile it with the shipped build and add non-Cargo components
+in your release process. The report does not include document bodies or keys.
+
+```sh
+repose audit --out evidence-v2 --root-pub /trusted/root.pub.json \
+  --sign-key /secure/audit.key.json
+# Use the authorized audit key ID printed on stderr
+repose verify file --role audit --key-id "$AUDIT_KEY_ID" \
+  --root-pub /trusted/root.pub.json --file evidence-v2/report.json \
+  --ed25519 evidence-v2/report.ed25519 --mldsa65 evidence-v2/report.ml-dsa-65
+shasum -a 384 evidence-v2/sbom.cdx.json
+```
+
+Compare the last digest with `sbom_sha384` in the verified report. Signing
+attests to the recorded results, even if they include gaps or failures.
+`repose verify audit` remains the separate Copper archive verifier.
+
+The `repose-cli` package also exposes the `repose_audit` Rust library.
+`collect_cra(project, unix_seconds)` collects document and dependency evidence.
+The CLI adds trust-store and bundle verification, configuration comparison,
+export and signing.

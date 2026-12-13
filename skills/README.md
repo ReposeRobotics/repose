@@ -18,6 +18,7 @@ They are for Repose users. The skills for working on Repose itself are in
 | [`repose-trajectory-and-control`](repose-trajectory-and-control/SKILL.md) | Timing, blending, follower, joint controller, gripper |
 | [`repose-copper-app`](repose-copper-app/SKILL.md) | RON graphs, bridges, MuJoCo simulation, sim-to-hardware |
 | [`repose-policy-rl`](repose-policy-rl/SKILL.md) | ONNX RL and VLA policies |
+| [`repose-audit`](repose-audit/SKILL.md) | Offline CRA readiness checks, CycloneDX inventory and signed evidence reports |
 | [`repose-crypto`](repose-crypto/SKILL.md) | Post-quantum hybrid signatures, trust anchors, signed deployment bundles, tamper-evident black-box hash chains |
 
 ## Install

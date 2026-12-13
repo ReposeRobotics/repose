@@ -2,6 +2,7 @@
 //! bundles, root-signed trust stores, detached file signatures, and audit verification.
 
 mod bundle;
+mod cra;
 mod crypto;
 mod template;
 
@@ -18,6 +19,7 @@ const USAGE: &str = "\
 Usage: repose <command> [options]
 
 Commands:
+  audit   Collect EU Cyber Resilience Act readiness evidence (offline)
   new     Create a robot app from the repose-bridges template (with a signed PQ bundle by default)
   bundle  Initialize, sign, or verify a post-quantum deployment/ bundle
   trust   Initialize, rotate, revoke, or verify a root-signed trust store
@@ -65,6 +67,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some("new") => parse_new(&args[1..]).and_then(|args| create(&args)),
+        Some("audit") => return cra::run(&args[1..]),
         Some("bundle") => bundle::run_bundle(&args[1..]),
         Some("trust") => bundle::run_trust(&args[1..]),
         Some("keygen") => bundle::run_keygen(&args[1..]),

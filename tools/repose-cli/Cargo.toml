@@ -26,3 +26,7 @@ name = "repose"
 path = "src/main.rs"
 
 [workspace]
+
+[lib]
+name = "repose_audit"
+path = "src/audit/lib.rs"

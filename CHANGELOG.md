@@ -31,6 +31,11 @@ may be breaking.
 
 ### Added
 
+- `repose audit` and `repose audit cra` collect offline CRA readiness evidence,
+  check deployment signatures and configuration drift, and export a JSON
+  report with a CycloneDX lockfile inventory. Use `--strict` to flag missing
+  evidence in CI and `--sign-key` to sign the report with an audit key.
+
 - `repose-crypto` (re-exported as `repose::crypto`): shared post-quantum
   cryptography crate split cleanly into a bare-metal `no_std` core and a host
   `std` verification/signing surface:

@@ -101,8 +101,10 @@ jobs:
             --require reporting \
             --require testing \
             --require technical-file \
+            --vex compliance/cra/vex.cdx.json \
             --summary-out "$GITHUB_STEP_SUMMARY"
 
+          cp compliance/cra/vex.cdx.json release-evidence/vex.cdx.json
           tar -czf release-evidence/cra-documents.tar.gz SECURITY.md compliance/cra/*.md
           (
             cd release-evidence
@@ -118,6 +120,7 @@ jobs:
             release-evidence/sbom.cdx.json
             release-evidence/report.json
             release-evidence/cra-documents.tar.gz
+            release-evidence/vex.cdx.json
             release-evidence/SHA384SUMS.txt
 
       - name: Create GitHub Release with SBOM and CRA evidence

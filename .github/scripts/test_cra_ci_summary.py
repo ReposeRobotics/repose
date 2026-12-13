@@ -151,6 +151,35 @@ class CraCiSummaryTest(unittest.TestCase):
             )
             self.assertIn("CRA report lacks required findings: disclosure, testing", errors)
 
+    def test_vex_states_are_listed_for_warnings(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            report_path, sbom_path, audit_path = self._make_valid_fixture(root)
+            vex_path = root / "vex.cdx.json"
+            write_json(vex_path, {"bomFormat": "CycloneDX", "specVersion": "1.6", "vulnerabilities": []})
+            errors, data = cra_ci_summary.validate_evidence(
+                report_path, sbom_path, [("workspace", audit_path)], vex_path=vex_path
+            )
+            self.assertEqual(errors, [])
+            self.assertIn("| `RUSTSEC-2024-0436` | `paste 1.0.15` | unmaintained | unanalysed |",
+                          cra_ci_summary.render_markdown(data, errors))
+            write_json(
+                vex_path,
+                {
+                    "bomFormat": "CycloneDX",
+                    "specVersion": "1.6",
+                    "vulnerabilities": [
+                        {"id": "RUSTSEC-2024-0436", "analysis": {"state": "not_affected"}},
+                        {"id": "RUSTSEC-0000-0000"},
+                    ],
+                },
+            )
+            errors, data = cra_ci_summary.validate_evidence(
+                report_path, sbom_path, [("workspace", audit_path)], vex_path=vex_path
+            )
+            self.assertEqual(errors, ["VEX entry RUSTSEC-0000-0000 has no analysis state"])
+            self.assertIn("| not_affected |", cra_ci_summary.render_markdown(data, errors))
+
     def test_sbom_sha384_mismatch_fails(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)

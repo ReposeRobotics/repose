@@ -11,6 +11,8 @@ Checks:
   4. No CRA finding has status `failed` (and in `--strict` mode, none has
      status `missing`).
   5. Every finding named with `--require` is `present` or `verified`.
+  6. `--vex` is CycloneDX 1.6 JSON. Each cargo-audit warning is listed with
+     its VEX analysis state, or as unanalysed. Neither blocks.
 
 Optionally writes a Markdown table to `--summary-out` (such as
 `$GITHUB_STEP_SUMMARY`).
@@ -95,6 +97,24 @@ def parse_cargo_audit_report(path: pathlib.Path, label: str) -> dict[str, Any]:
     }
 
 
+def parse_vex(path: pathlib.Path) -> tuple[dict[str, str], list[str]]:
+    data, _ = parse_json_file(path, "CycloneDX VEX")
+    errors: list[str] = []
+    if data.get("bomFormat") != "CycloneDX" or data.get("specVersion") != "1.6":
+        errors.append("VEX must be CycloneDX 1.6 JSON")
+    states: dict[str, str] = {}
+    for entry in data.get("vulnerabilities") or []:
+        if not isinstance(entry, dict) or not entry.get("id"):
+            errors.append("VEX contains an entry without an id")
+            continue
+        state = (entry.get("analysis") or {}).get("state")
+        if not state:
+            errors.append(f"VEX entry {entry['id']} has no analysis state")
+            continue
+        states[str(entry["id"])] = str(state)
+    return states, errors
+
+
 def validate_evidence(
     report_path: pathlib.Path,
     sbom_path: pathlib.Path | None,
@@ -102,8 +122,13 @@ def validate_evidence(
     *,
     strict: bool = False,
     required: list[str] | None = None,
+    vex_path: pathlib.Path | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     errors: list[str] = []
+    vex: dict[str, str] | None = None
+    if vex_path is not None:
+        vex, vex_errors = parse_vex(vex_path)
+        errors.extend(vex_errors)
 
     report, _ = parse_json_file(report_path, "CRA report")
     findings = report.get("findings")
@@ -185,6 +210,7 @@ def validate_evidence(
         "failed_ids": failed_ids,
         "missing_ids": missing_ids,
         "strict": strict,
+        "vex": vex,
     }
     return errors, summary_data
 
@@ -219,6 +245,16 @@ def render_markdown(summary_data: dict[str, Any], errors: list[str]) -> str:
                 f"`{warn_count}` informational warning(s)"
             )
     lines.append("")
+
+    vex = summary_data.get("vex")
+    warnings = [w for audit in audits for w in audit["warnings"]]
+    if vex is not None and warnings:
+        lines.append("| Advisory | Package | Kind | VEX state |")
+        lines.append("|---|---|---|---|")
+        for w in warnings:
+            state = vex.get(w["id"], "unanalysed")
+            lines.append(f"| `{w['id']}` | `{w['package']} {w['version']}` | {w['kind']} | {state} |")
+        lines.append("")
 
     findings = report.get("findings", [])
     if findings:
@@ -272,6 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="Finding ID that must be `present` or `verified` (repeatable)",
     )
+    parser.add_argument("--vex", type=pathlib.Path, default=None, help="Path to CycloneDX 1.6 VEX JSON")
     parser.add_argument(
         "--summary-out",
         type=pathlib.Path,
@@ -288,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
             specs,
             strict=args.strict,
             required=args.require,
+            vex_path=args.vex,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)

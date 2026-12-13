@@ -10,6 +10,7 @@ Checks:
      summary without failing).
   4. No CRA finding has status `failed` (and in `--strict` mode, none has
      status `missing`).
+  5. Every finding named with `--require` is `present` or `verified`.
 
 Optionally writes a Markdown table to `--summary-out` (such as
 `$GITHUB_STEP_SUMMARY`).
@@ -100,6 +101,7 @@ def validate_evidence(
     cargo_audit_specs: list[tuple[str, pathlib.Path]],
     *,
     strict: bool = False,
+    required: list[str] | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     errors: list[str] = []
 
@@ -159,6 +161,12 @@ def validate_evidence(
         errors.append(f"CRA report has failed findings: {', '.join(failed_ids)}")
     if strict and missing_ids:
         errors.append(f"CRA report has missing findings in strict mode: {', '.join(missing_ids)}")
+    present_ids = {
+        str(f.get("id")) for f in findings if isinstance(f, dict) and f.get("status") in ("present", "verified")
+    }
+    absent = [fid for fid in required or [] if fid not in present_ids]
+    if absent:
+        errors.append(f"CRA report lacks required findings: {', '.join(absent)}")
 
     audits: list[dict[str, Any]] = []
     for label, audit_path in cargo_audit_specs:
@@ -259,6 +267,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--strict", action="store_true", help="Fail if any CRA finding is missing")
     parser.add_argument(
+        "--require",
+        action="append",
+        default=[],
+        help="Finding ID that must be `present` or `verified` (repeatable)",
+    )
+    parser.add_argument(
         "--summary-out",
         type=pathlib.Path,
         default=None,
@@ -273,6 +287,7 @@ def main(argv: list[str] | None = None) -> int:
             args.sbom,
             specs,
             strict=args.strict,
+            required=args.require,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)

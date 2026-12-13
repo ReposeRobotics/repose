@@ -83,6 +83,15 @@ jobs:
             --report target/cra-evidence/report.json \
             --sbom target/cra-evidence/sbom.cdx.json \
             --cargo-audit workspace=compliance/cra/cargo-audit.json \
+            --require scope \
+            --require risk \
+            --require defaults \
+            --require disclosure \
+            --require support \
+            --require updates \
+            --require reporting \
+            --require testing \
+            --require technical-file \
             --cargo-audit repose-cli=target/cra-ci/repose-cli-cargo-audit.json \
             --summary-out "$GITHUB_STEP_SUMMARY" || val_rc=$?
           echo "val_rc=$val_rc" >> "$GITHUB_OUTPUT"

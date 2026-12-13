@@ -29,8 +29,8 @@ Design invariants enforced across the workspace:
 
 ## Shipped Capabilities (Built — through `v0.10.x`)
 
-All 14 workspace crates share one synchronized workspace version (`v0.10.0` on
-crates tagged from `master`) and are tested under `std`, `no_std`, and
+All 15 workspace crates share one synchronized workspace version (`v0.11.0` on
+the `v0.11` release line) and are tested under `std`, `no_std`, and
 `cu29/reflect`.
 
 | Crate | Status | Shipped Capabilities |
@@ -38,6 +38,7 @@ crates tagged from `master`) and are tested under `std`, `no_std`, and
 | `repose` | Shipped | Umbrella re-exports of runtime crates (`mujoco-sim` feature-gated), `repose::planners` registry (`CuPlannerChoice`, `CuAnyPlanner`), simulator-free library examples (`kinematics`, `collision`, `planning`, `determinism`). |
 | `repose-kinematics` | Shipped | `CuKinematicChain<N>`, forward kinematics, space/body Jacobians, manipulability, damped least-squares IK, singularity/limit-damped differential IK, `CuServoTask<N>`, serial-chain rigid-body dynamics over `CuChainInertia<N>` (RNEA `inverse_dynamics` & `gravity_compensation`, CRBA `mass_matrix`, `coriolis_vector` / `coriolis_matrix`, ABA `forward_dynamics`, `inertial_regressor` for parameter identification), 6-DOF igus ReBeL preset. |
 | `repose-collision` | Shipped | Fixed-capacity sphere/capsule `CuRobotCollisionModel<N, M>`, exact signed-distance queries (`check_frames_with_closest`), self/environment/attached-object checks, versioned `CuPlanningScene` (`CuSceneRevision`) with stable object IDs & exclusions, `CuCollisionCheckTask`, `CuCollisionMonitor` (`CuMonitorTransition`). |
+| `repose-crypto` | Shipped | Post-quantum hybrid cryptography (`no_std` SHA-384 digests/identities/`CuLogHashChain`/`CuKeyframeSeal` + `std` Ed25519 + NIST FIPS 204 ML-DSA-65 hybrid signatures, root-signed `CuTrustStore` with key rotation/revocation/anti-downgrade/anti-rollback, signed `deployment/` bundles, tamper-evident `CuLogArchive`/`CuLogCheckpoint`, `CuSignedEnvelope<T>`, `CuReleaseManifest`, and offline `repose-crypto` CLI). |
 | `repose-robot-description` | Shipped | Startup URDF (`<joint>`, `<link>`, `<inertial>`) and SRDF (groups, named states, link-pair exclusions) import into fixed-size kinematic, collision, and inertial models (`std`). |
 | `repose-motion-planning` | Shipped | Planner-agnostic `CuJointPlanner` trait, anytime `CuJointPlannerTask`, `CuJointDirect`, `CuJointRrtConnect`, `CuJointPrm`, `CuJointAStar`, gradient `CuJointPathOptimizer`, `CuJointStomp`, pose-goal `CuPosePlannerTask`, Cartesian straight-line `CuCartesianPlanTask`, and `CuPathConstraintSet` (orientation & position-region constraints). |
 | `repose-joint-rrt-star` | Shipped | Deterministic `CuRng`-seeded RRT* (`CuJointRrtStar` / `CuJointRrtStarTask`) with informed pruning, rewiring, and shortcutting. |

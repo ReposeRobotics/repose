@@ -58,11 +58,28 @@ impl CuPolicyBackend {
         act: usize,
         checks: crate::provenance::ModelChecks<'_>,
     ) -> CuResult<Self> {
-        Self::load_with_output_shape(
-            path,
+        let (bytes, identity) = checks.read(path)?;
+        Self::load_from_bytes(
+            bytes,
+            identity,
             obs,
             &[1, act],
-            checks,
+            "repose-policy-rl: model output must be f32 with shape [1, ACT]",
+        )
+    }
+
+    /// Loads a single-step `[1, obs] -> [1, act]` `f32` model from already-verified bytes.
+    pub(crate) fn load_verified(
+        bytes: Vec<u8>,
+        identity: crate::CuModelIdentity,
+        obs: usize,
+        act: usize,
+    ) -> CuResult<Self> {
+        Self::load_from_bytes(
+            bytes,
+            identity,
+            obs,
+            &[1, act],
             "repose-policy-rl: model output must be f32 with shape [1, ACT]",
         )
     }
@@ -76,23 +93,40 @@ impl CuPolicyBackend {
         act: usize,
         checks: crate::provenance::ModelChecks<'_>,
     ) -> CuResult<Self> {
-        Self::load_with_output_shape(
-            path,
+        let (bytes, identity) = checks.read(path)?;
+        Self::load_from_bytes(
+            bytes,
+            identity,
             obs,
             &[1, h, act],
-            checks,
             "repose-policy-rl: model output must be f32 with shape [1, H, ACT]",
         )
     }
 
-    fn load_with_output_shape(
-        path: &Path,
+    /// Loads a chunked `[1, obs] -> [1, h, act]` `f32` model from already-verified bytes.
+    pub(crate) fn load_chunk_verified(
+        bytes: Vec<u8>,
+        identity: crate::CuModelIdentity,
+        obs: usize,
+        h: usize,
+        act: usize,
+    ) -> CuResult<Self> {
+        Self::load_from_bytes(
+            bytes,
+            identity,
+            obs,
+            &[1, h, act],
+            "repose-policy-rl: model output must be f32 with shape [1, H, ACT]",
+        )
+    }
+
+    fn load_from_bytes(
+        bytes: Vec<u8>,
+        identity: crate::CuModelIdentity,
         obs: usize,
         expected_output: &[usize],
-        checks: crate::provenance::ModelChecks<'_>,
         output_shape_error: &'static str,
     ) -> CuResult<Self> {
-        let (bytes, identity) = checks.read(path)?;
         let mut framework = tract_onnx::onnx();
         framework.provider = Arc::new(EmbeddedOnly);
         let proto = framework

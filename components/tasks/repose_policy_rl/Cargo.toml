@@ -18,23 +18,23 @@ environments = ["host"]
 
 [dependencies]
 bincode = { workspace = true }
+repose-crypto = { version = "0.11.0", path = "../../libs/repose_crypto", default-features = false, features = ["host"] }
 repose-kinematics = { version = "0.11.0", path = "../../libs/repose_kinematics", default-features = false }
 repose-trajectory = { version = "0.11.0", path = "../../libs/repose_trajectory", default-features = false }
 repose-io = { version = "0.11.0", path = "../repose_io", default-features = false }
 cu29 = { workspace = true }
 serde = { workspace = true }
 tract-onnx = "0.23.10"
-sha2 = "0.10"
-subtle = "2"
-hex = { version = "0.4", features = ["serde"] }
-ed25519-dalek = "2.2"
-ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 divan = { version = "6.0.0", package = "codspeed-divan-compat" }
 cu-spatial-payloads = { workspace = true }
+ed25519-dalek = "2.2"
+hex = "0.4"
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc"] }
 repose-controller = { version = "0.11.0", path = "../repose_controller", default-features = false }
 ron = "0.12"
+tempfile = "3"
 
 [[bench]]
 name = "policy_rl"
@@ -45,6 +45,7 @@ required-features = ["std"]
 default = ["std"]
 std = [
   "cu29/std",
+  "repose-crypto/std",
   "repose-kinematics/std",
   "repose-trajectory/std",
   "repose-io/std",

@@ -18,6 +18,8 @@ use repose_collision::CuCollisionShape;
 use repose_collision::CuLinkShape;
 use repose_collision::CuRobotCollisionModel;
 use repose_collision::CuSphere;
+use repose_crypto::CuBundleArtifactKind;
+use repose_crypto::CuVerifiedDeploymentBundle;
 use repose_kinematics::CuChainInertia;
 use repose_kinematics::CuJointAxis;
 use repose_kinematics::CuJointLimits;
@@ -123,6 +125,36 @@ pub struct CuRobotDescription<const N: usize, const M: usize> {
 }
 
 impl<const N: usize, const M: usize> CuRobotDescription<N, M> {
+    /// Imports the URDF artifact from a [`CuVerifiedDeploymentBundle`], re-verifying
+    /// its SHA-384 digest against the signed deployment manifest before XML parsing.
+    pub fn from_verified_bundle_urdf(
+        bundle: &CuVerifiedDeploymentBundle,
+        import: CuUrdfImport<'_>,
+    ) -> CuResult<Self> {
+        let urdf_bytes = bundle.read_verified_artifact(CuBundleArtifactKind::RobotUrdf)?;
+        let urdf_xml = core::str::from_utf8(&urdf_bytes).map_err(|_| {
+            CuError::from("repose-robot-description: bundle URDF is not valid UTF-8")
+        })?;
+        Self::from_urdf(urdf_xml, import)
+    }
+
+    /// Imports the URDF and SRDF artifacts from a [`CuVerifiedDeploymentBundle`],
+    /// re-verifying both SHA-384 digests against the signed deployment manifest before XML parsing.
+    pub fn from_verified_bundle_srdf(
+        bundle: &CuVerifiedDeploymentBundle,
+        import: CuSrdfImport<'_>,
+    ) -> CuResult<Self> {
+        let urdf_bytes = bundle.read_verified_artifact(CuBundleArtifactKind::RobotUrdf)?;
+        let srdf_bytes = bundle.read_verified_artifact(CuBundleArtifactKind::RobotSrdf)?;
+        let urdf_xml = core::str::from_utf8(&urdf_bytes).map_err(|_| {
+            CuError::from("repose-robot-description: bundle URDF is not valid UTF-8")
+        })?;
+        let srdf_xml = core::str::from_utf8(&srdf_bytes).map_err(|_| {
+            CuError::from("repose-robot-description: bundle SRDF is not valid UTF-8")
+        })?;
+        Self::from_urdf_srdf(urdf_xml, srdf_xml, import)
+    }
+
     /// Imports an explicit URDF base-to-tip path. Other branches are not part of this model.
     /// Rejects unsupported selected joints and geometry rather than silently omitting them.
     pub fn from_urdf(xml: &str, import: CuUrdfImport<'_>) -> CuResult<Self> {

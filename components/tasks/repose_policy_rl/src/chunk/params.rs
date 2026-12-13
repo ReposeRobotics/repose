@@ -165,6 +165,9 @@ pub struct CuChunkPolicyParams {
     /// Detached ML-DSA-65 signature for hybrid_required.
     #[serde(default)]
     pub ml_dsa_signature: Option<crate::CuModelSignature>,
+    /// Optional trusted signer key identifier when verifying against a [`repose_crypto::CuTrustStore`].
+    #[serde(default)]
+    pub signer_key_id: Option<repose_crypto::CuKeyId>,
     /// Infer a new chunk every `decimation`-th cycle and emit
     /// [`CuPolicyStatus::Held`] on the cycles in between. Counts cycles, not
     /// wall time, so replay is cycle-exact. Defaults to `1`.
@@ -196,6 +199,7 @@ impl Default for CuChunkPolicyParams {
             model_signature: None,
             model_verification: Default::default(),
             ml_dsa_signature: None,
+            signer_key_id: None,
             decimation: default_decimation(),
             max_observation_abs: None,
             observation_bound_policy: CuBoundPolicy::default(),
@@ -209,7 +213,8 @@ impl CuChunkPolicyParams {
     /// Checks the model path, decimation, and optional observation/action bounds.
     pub fn validate(&self) -> CuResult<()> {
         crate::provenance::validate_limit(self.max_model_bytes)?;
-        self.model_verification.validate(
+        crate::provenance::validate_verification_inputs(
+            self.model_verification,
             self.model_signature.as_ref(),
             self.ml_dsa_signature.as_ref(),
         )?;

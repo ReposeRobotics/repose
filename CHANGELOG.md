@@ -24,8 +24,59 @@ may be breaking.
   verify detached signatures and reject keyframes for other models or policies.
   Set `model_verification` to `hash_only` (default), `ed25519`, or
   `hybrid_required` (Ed25519 and ML-DSA-65). Existing Ed25519 configs must
-  explicitly select `ed25519`. Actions and chunks carry `model_identity`.
-  Incident records and scorecards report the verified policy and SHA-384 digest.
+  explicitly select `ed25519`. Actions and chunks carry `model_identity`
+  (`repose_crypto::CuArtifactIdentity`, including optional `signer_key_id`).
+  Incident records and scorecards report the verified policy, optional signer
+  key ID, deployment provenance digests, log chain head, and SHA-384 digest.
+
+### Added
+
+- `repose-crypto` (re-exported as `repose::crypto`): shared post-quantum
+  cryptography crate split cleanly into a bare-metal `no_std` core and a host
+  `std` verification/signing surface:
+  - **`no_std` core:** `CuSha384Digest`, `CuSha384Hasher`, `CuKeyId`,
+    `CuKeyRole`, `CuVerificationPolicy`, `CuArtifactIdentity`,
+    `CuLogChainHead`, `CuLogSegmentHeader`, `CuLogHashChain`, and
+    `CuKeyframeSeal`.
+  - **Hybrid signatures & trust anchors (`std`):** Ed25519 (`verify_strict`) +
+    NIST FIPS 204 ML-DSA-65 (`CuHybridSigningKey` zeroized on drop,
+    `CuHybridVerifyingKey`, `CuHybridSignature`, `CuDetachedSignature`),
+    root-signed `CuTrustStore` / `CuSignedTrustStore` verified against
+    independently provisioned pinned root keys, key rotation and revocation,
+    role separation (`Root`, `Deployment`, `Audit`, `Release`), validity
+    windows, anti-downgrade minimum verification floors, and persistent
+    anti-rollback tracking (`CuRollbackState`).
+  - **Signed robot deployment bundles (`std`):** `CuDeploymentManifest`,
+    `CuDeploymentBundleBuilder`, `CuBundleSealParams`, `CuBundleVerifyParams`,
+    `CuVerifiedDeploymentBundle`, and `CuBuildProvenance` covering
+    `manifest.json`, `manifest.ed25519`, `manifest.ml-dsa-65`,
+    `copperconfig.ron`, `robot.urdf`, `robot.srdf`, `calibration.json`,
+    `policy.onnx`, and `build-provenance.json` with path-traversal and symlink
+    rejection, strict extra-file denial, OpenSSL interoperability, and
+    TOCTOU-safe `read_verified_artifact`.
+  - **Tamper-evident Copper black box & audit envelopes (`std`):**
+    `CuLogSegmentRecord`, `CuLogArchive`, externally retained
+    `CuLogCheckpoint`s (detecting truncation or whole-history replacement),
+    `CuSignedKeyframe`, `CuReleaseManifest`, and domain-separated
+    `CuSignedEnvelope<T>`.
+  - **Offline CLI (`repose-crypto` binary):** `keygen`, `trust-init`,
+    `trust-rotate`, `trust-verify`, `bundle-sign`, `bundle-verify`,
+    `file-sign`, `file-verify`, and `audit-verify`.
+- `repose-policy-rl`: backed by `repose-crypto` (removing duplicated crypto
+  code) and extended with `from_params_with_trust_store` and
+  `from_verified_bundle` constructors on `CuPolicyTask` and `CuChunkPolicyTask`
+  plus optional `signer_key_id` on their params structs.
+- `repose-incident`: added `CuIncidentDetectorParams::with_verified_bundle` and
+  `with_log_chain_head`, plus hybrid signing and verification via
+  `CuIncidentSummary::sign` / `verify_signed` and `CuCheckpointDiff::sign` /
+  `verify_signed` (domain-separated `CuSignedEnvelope`).
+- `repose-robot-description`: added
+  `CuRobotDescription::from_verified_bundle_urdf` and
+  `from_verified_bundle_srdf` for TOCTOU-safe URDF/SRDF loading from signed
+  deployment bundles.
+- `skills/repose-crypto/SKILL.md`: user-facing Agent Skill documenting trust
+  anchors, signed deployment bundles, black-box hash chains, signed audit
+  envelopes, and the `repose-crypto` CLI.
 
 ## [0.11.0] - 2026-12-13
 

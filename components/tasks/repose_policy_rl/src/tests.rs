@@ -1307,3 +1307,152 @@ fn hybrid_requires_both_signatures_and_replay_preserves_policy() {
     params.ml_dsa_signature.as_mut().unwrap().signature.clear();
     assert!(CuPolicyTask::from_params(params).is_err());
 }
+
+#[test]
+fn trust_store_and_verified_bundle_enforce_anchors_and_prevent_downgrade() {
+    use crate::{CuChunkPolicyParams, CuChunkPolicyTask, CuModelSignature, CuModelVerification};
+    use repose_crypto::{
+        CuBundleVerifyParams, CuDeploymentBundleBuilder, CuHybridSigningKey, CuKeyRole,
+        CuTrustStore, CuTrustedKey, CuVerificationPolicy, CuVerifiedDeploymentBundle,
+    };
+
+    let root = CuHybridSigningKey::from_seeds([21; 32], [22; 32]);
+    let deploy = CuHybridSigningKey::from_seeds([23; 32], [24; 32]);
+    let audit = CuHybridSigningKey::from_seeds([25; 32], [26; 32]);
+    let mut store = CuTrustStore::new(
+        root.verifying_key(),
+        "root",
+        CuVerificationPolicy::HybridRequired,
+        1,
+    )
+    .unwrap();
+    store
+        .add_key(CuTrustedKey {
+            key: deploy.verifying_key(),
+            role: CuKeyRole::Deployment,
+            label: "deploy-v1".to_string(),
+            generation: 1,
+            not_before_unix_s: None,
+            not_after_unix_s: None,
+        })
+        .unwrap();
+    store
+        .add_key(CuTrustedKey {
+            key: audit.verifying_key(),
+            role: CuKeyRole::Audit,
+            label: "audit-v1".to_string(),
+            generation: 1,
+            not_before_unix_s: None,
+            not_after_unix_s: None,
+        })
+        .unwrap();
+
+    let model_bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
+    let deploy_vk = deploy.verifying_key();
+    let mut params = identity_params();
+    params.model_verification = CuModelVerification::HybridRequired;
+    params.signer_key_id = Some(deploy.key_id());
+    params.model_signature = Some(CuModelSignature {
+        public_key: deploy_vk.ed25519_public_key.clone(),
+        signature: hex::encode(deploy.sign_raw_ed25519_bytes(&model_bytes)),
+    });
+    params.ml_dsa_signature = Some(CuModelSignature {
+        public_key: deploy_vk.ml_dsa_65_public_key.clone().unwrap(),
+        signature: hex::encode(deploy.sign_raw_ml_dsa_65_bytes(&model_bytes)),
+    });
+
+    let mut task =
+        CuPolicyTask::from_params_with_trust_store(params.clone(), &store, None).unwrap();
+    let (_, action) = run(&mut task, features([1.0, 2.0, 3.0, 4.0]));
+    assert_eq!(
+        action.model_identity.unwrap().signer_key_id,
+        Some(deploy.key_id())
+    );
+
+    // Anti-downgrade: Ed25519-only fails against a trust store requiring hybrid_required.
+    let mut downgraded = params.clone();
+    downgraded.model_verification = CuModelVerification::Ed25519;
+    downgraded.ml_dsa_signature = None;
+    assert!(CuPolicyTask::from_params_with_trust_store(downgraded, &store, None).is_err());
+
+    // Wrong role (Audit key signing ONNX model) fails against trust store.
+    let audit_vk = audit.verifying_key();
+    let mut wrong_role = identity_params();
+    wrong_role.model_verification = CuModelVerification::HybridRequired;
+    wrong_role.signer_key_id = Some(audit.key_id());
+    wrong_role.model_signature = Some(CuModelSignature {
+        public_key: audit_vk.ed25519_public_key.clone(),
+        signature: hex::encode(audit.sign_raw_ed25519_bytes(&model_bytes)),
+    });
+    wrong_role.ml_dsa_signature = Some(CuModelSignature {
+        public_key: audit_vk.ml_dsa_65_public_key.clone().unwrap(),
+        signature: hex::encode(audit.sign_raw_ml_dsa_65_bytes(&model_bytes)),
+    });
+    assert!(CuPolicyTask::from_params_with_trust_store(wrong_role, &store, None).is_err());
+
+    // Revoked deployment key fails against updated trust store.
+    let mut revoked_store = store.clone();
+    revoked_store
+        .revoke_key(deploy.key_id(), "compromised")
+        .unwrap();
+    assert!(CuPolicyTask::from_params_with_trust_store(params, &revoked_store, None).is_err());
+
+    // Loading single-step and chunked policies directly from a signed deployment bundle.
+    let tmp = tempfile::TempDir::new().unwrap();
+    CuDeploymentBundleBuilder::new("policy-bundle", 1, "rebel", 1_765_000_000)
+        .unwrap()
+        .with_copper_config(b"(tasks: [], cnx: [])".to_vec())
+        .unwrap()
+        .with_policy_onnx(model_bytes)
+        .unwrap()
+        .write_and_sign(tmp.path(), &deploy, CuVerificationPolicy::HybridRequired)
+        .unwrap();
+    let bundle =
+        CuVerifiedDeploymentBundle::verify(tmp.path(), &store, CuBundleVerifyParams::default())
+            .unwrap();
+    let mut from_bundle =
+        CuPolicyTask::<4, 4, 4>::from_verified_bundle(CuPolicyParams::default(), &bundle).unwrap();
+    let (_, act) = run(&mut from_bundle, features([2.0, -1.0, 0.5, 4.0]));
+    assert_eq!(act.values, [2.0, -1.0, 0.5, 4.0]);
+    assert_eq!(
+        act.model_identity.unwrap().signer_key_id,
+        Some(deploy.key_id())
+    );
+
+    // TOCTOU: tampering policy.onnx on disk after bundle verify fails on task load.
+    std::fs::write(tmp.path().join("policy.onnx"), b"tampered").unwrap();
+    assert!(
+        CuPolicyTask::<4, 4, 4>::from_verified_bundle(CuPolicyParams::default(), &bundle).is_err()
+    );
+
+    // Chunked policy also loads directly from a verified deployment bundle.
+    let tmp_chunk = tempfile::TempDir::new().unwrap();
+    let chunk_bytes = std::fs::read(fixture("chunk_4_3_2.onnx")).unwrap();
+    CuDeploymentBundleBuilder::new("chunk-bundle", 2, "rebel", 1_765_000_100)
+        .unwrap()
+        .with_copper_config(b"(tasks: [], cnx: [])".to_vec())
+        .unwrap()
+        .with_policy_onnx(chunk_bytes)
+        .unwrap()
+        .write_and_sign(
+            tmp_chunk.path(),
+            &deploy,
+            CuVerificationPolicy::HybridRequired,
+        )
+        .unwrap();
+    let chunk_bundle = CuVerifiedDeploymentBundle::verify(
+        tmp_chunk.path(),
+        &store,
+        CuBundleVerifyParams::default(),
+    )
+    .unwrap();
+    let chunk_task = CuChunkPolicyTask::<4, 3, 2>::from_verified_bundle(
+        CuChunkPolicyParams::default(),
+        &chunk_bundle,
+    )
+    .unwrap();
+    assert_eq!(
+        chunk_task.model_metadata().identity.signer_key_id,
+        Some(deploy.key_id())
+    );
+}

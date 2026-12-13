@@ -70,6 +70,8 @@ pub use detector::CuIncidentRecord;
 pub use detector::CuIncidentSummary;
 pub use detector::CuIncidentTrigger;
 pub use detector::CuIncidentWindow;
+pub use detector::INCIDENT_SUMMARY_DOMAIN;
+pub use scorecard::CHECKPOINT_DIFF_DOMAIN;
 pub use scorecard::CuCheckpointDiff;
 
 #[cfg(test)]
@@ -407,6 +409,7 @@ mod tests {
             min_clearance_m: Some(-0.012),
             peak_position_step_si: 0.04,
             incidents: Vec::new(),
+            ..CuIncidentSummary::default()
         };
 
         let fixed_candidate = CuIncidentSummary {
@@ -423,6 +426,7 @@ mod tests {
             min_clearance_m: Some(0.034),
             peak_position_step_si: 0.03,
             incidents: Vec::new(),
+            ..CuIncidentSummary::default()
         };
 
         for (scenario_id, total_cycles) in [(None, 250), (Some(2), 250), (Some(1), 249)] {
@@ -685,6 +689,7 @@ mod tests {
             model_identity: Some(repose_policy_rl::CuModelIdentity {
                 sha384: hash,
                 verification: repose_policy_rl::CuModelVerification::HybridRequired,
+                signer_key_id: None,
             }),
             ..Default::default()
         });
@@ -698,5 +703,154 @@ mod tests {
         let json = serde_json::to_value(&summary).unwrap();
         assert_eq!(json["model_verification"], "hybrid_required");
         assert_eq!(json["model_hash"], "ab".repeat(48));
+    }
+
+    #[test]
+    fn signed_incident_summary_and_scorecard_verify_and_reject_tampering() {
+        use repose_crypto::{
+            CuHybridSigningKey, CuKeyRole, CuLogChainHead, CuSha384Digest, CuSignedEnvelope,
+            CuTrustStore, CuTrustedKey, CuVerificationPolicy,
+        };
+
+        let root = CuHybridSigningKey::from_seeds([41; 32], [42; 32]);
+        let deploy = CuHybridSigningKey::from_seeds([43; 32], [44; 32]);
+        let audit = CuHybridSigningKey::from_seeds([45; 32], [46; 32]);
+        let mut store = CuTrustStore::new(
+            root.verifying_key(),
+            "root",
+            CuVerificationPolicy::HybridRequired,
+            1,
+        )
+        .unwrap();
+        store
+            .add_key(CuTrustedKey {
+                key: deploy.verifying_key(),
+                role: CuKeyRole::Deployment,
+                label: "deploy".to_string(),
+                generation: 1,
+                not_before_unix_s: None,
+                not_after_unix_s: None,
+            })
+            .unwrap();
+        store
+            .add_key(CuTrustedKey {
+                key: audit.verifying_key(),
+                role: CuKeyRole::Audit,
+                label: "audit".to_string(),
+                generation: 1,
+                not_before_unix_s: None,
+                not_after_unix_s: None,
+            })
+            .unwrap();
+
+        let head = CuLogChainHead {
+            sequence: 7,
+            tip_digest: CuSha384Digest::from_bytes(b"chain-tip"),
+        };
+        let mut detector = CuIncidentDetector::<6>::from_params(
+            CuIncidentDetectorParams {
+                scenario_id: Some(9),
+                bundle_digest: Some(CuSha384Digest::from_bytes(b"bundle")),
+                config_digest: Some(CuSha384Digest::from_bytes(b"config")),
+                robot_description_digest: Some(CuSha384Digest::from_bytes(b"urdf")),
+                build_digest: Some(CuSha384Digest::from_bytes(b"build")),
+                ..CuIncidentDetectorParams::default()
+            }
+            .with_log_chain_head(head),
+        )
+        .unwrap();
+
+        let mut s = nominal_sample(0, 10_000_000);
+        s.model_identity = Some(repose_policy_rl::CuModelIdentity::new(
+            CuSha384Digest::from_bytes(b"model-a"),
+            CuVerificationPolicy::HybridRequired,
+            Some(deploy.key_id()),
+        ));
+        s.in_collision = true;
+        detector.observe(&s).unwrap();
+        let baseline = detector.finish();
+        assert_eq!(baseline.model_signer_key_id, Some(deploy.key_id()));
+        assert_eq!(baseline.log_chain_head, Some(head));
+
+        // Sign incident summary, round-trip through pretty JSON, and verify.
+        let signed_summary = baseline
+            .sign(&audit, CuVerificationPolicy::HybridRequired)
+            .unwrap();
+        let json = signed_summary.to_json_pretty().unwrap();
+        let parsed = CuSignedEnvelope::<CuIncidentSummary>::from_json_str(&json).unwrap();
+        let verified = CuIncidentSummary::verify_signed(
+            &parsed,
+            &store,
+            CuVerificationPolicy::HybridRequired,
+            None,
+        )
+        .unwrap();
+        assert_eq!(verified.bundle_digest, baseline.bundle_digest);
+        assert_eq!(verified.model_signer_key_id, Some(deploy.key_id()));
+
+        // Tampering any summary field fails verification.
+        let mut tampered = parsed.clone();
+        tampered.payload.collision_episodes = 0;
+        assert!(
+            CuIncidentSummary::verify_signed(
+                &tampered,
+                &store,
+                CuVerificationPolicy::HybridRequired,
+                None,
+            )
+            .is_err()
+        );
+
+        // Wrong key role (Deployment signing an audit summary) fails.
+        let wrong_role = baseline
+            .sign(&deploy, CuVerificationPolicy::HybridRequired)
+            .unwrap();
+        assert!(
+            CuIncidentSummary::verify_signed(
+                &wrong_role,
+                &store,
+                CuVerificationPolicy::HybridRequired,
+                None,
+            )
+            .is_err()
+        );
+
+        // Sign and verify a counterfactual checkpoint diff scorecard.
+        let candidate = CuIncidentSummary {
+            collision_episodes: 0,
+            incidents: Vec::new(),
+            model_hash: Some(CuSha384Digest::from_bytes(b"model-b")),
+            ..baseline.clone()
+        };
+        let diff = CuCheckpointDiff::compare(&baseline, &candidate);
+        assert!(diff.passed_gate());
+        assert_eq!(diff.baseline_model_signer_key_id, Some(deploy.key_id()));
+
+        let signed_diff = diff
+            .sign(&audit, CuVerificationPolicy::HybridRequired)
+            .unwrap();
+        let diff_json = signed_diff.to_json_pretty().unwrap();
+        let parsed_diff = CuSignedEnvelope::<CuCheckpointDiff>::from_json_str(&diff_json).unwrap();
+        let verified_diff = CuCheckpointDiff::verify_signed(
+            &parsed_diff,
+            &store,
+            CuVerificationPolicy::HybridRequired,
+            None,
+        )
+        .unwrap();
+        assert_eq!(verified_diff, &diff);
+
+        // Tampering scorecard gate result fails verification.
+        let mut tampered_diff = parsed_diff;
+        tampered_diff.payload.regression = true;
+        assert!(
+            CuCheckpointDiff::verify_signed(
+                &tampered_diff,
+                &store,
+                CuVerificationPolicy::HybridRequired,
+                None,
+            )
+            .is_err()
+        );
     }
 }

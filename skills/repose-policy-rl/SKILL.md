@@ -233,8 +233,13 @@ Action tasks read **disjoint** slices of one action via `offset`
   "ml_dsa_signature": (public_key: "<3904 hex digits>", signature: "<6618 hex digits>"),
   ```
 
-  Each `model_identity` carries `sha384` and the successful `verification`
-  policy. Thaw rejects policy changes. Incident reports and scorecards
+  Each `model_identity` (`repose_crypto::CuArtifactIdentity`) carries `sha384`,
+  the successful `verification` policy, and optional trusted `signer_key_id`.
+  Thaw rejects policy or signer changes. For production deployments, avoid
+  accepting verification keys from untrusted RON alone: verify against a
+  root-signed `repose_crypto::CuTrustStore` with `from_params_with_trust_store`,
+  or load the model directly from a signed `deployment/` bundle with
+  `from_verified_bundle` (see `repose-crypto`). Incident reports and scorecards
   distinguish recorded verification from a configured pin alone.
   RustCrypto's `ml-dsa` implementation reports no independent audit.
   `model_metadata()` exposes the

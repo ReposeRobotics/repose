@@ -75,6 +75,9 @@ pub struct CuPolicyParams<const IN: usize, const OBS: usize, const ACT: usize> {
     /// Detached ML-DSA-65 signature for hybrid_required.
     #[serde(default)]
     pub ml_dsa_signature: Option<crate::CuModelSignature>,
+    /// Optional trusted signer key identifier when verifying against a [`repose_crypto::CuTrustStore`].
+    #[serde(default)]
+    pub signer_key_id: Option<repose_crypto::CuKeyId>,
     /// Infer every `decimation`-th cycle and hold the action in between.
     /// Counts cycles, not wall time, so replay is cycle-exact. The policy
     /// period is `decimation / rate_target_hz` and must equal the period the
@@ -126,6 +129,7 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> Default for CuPolicyPa
             model_signature: None,
             model_verification: Default::default(),
             ml_dsa_signature: None,
+            signer_key_id: None,
             decimation: default_decimation(),
             previous_action: false,
             max_observation_abs: None,
@@ -141,7 +145,8 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> CuPolicyParams<IN, OBS
     /// and that `OBS` is `IN + ACT` with `previous_action` or `IN` without it.
     pub fn validate(&self) -> CuResult<()> {
         crate::provenance::validate_limit(self.max_model_bytes)?;
-        self.model_verification.validate(
+        crate::provenance::validate_verification_inputs(
+            self.model_verification,
             self.model_signature.as_ref(),
             self.ml_dsa_signature.as_ref(),
         )?;
@@ -253,8 +258,80 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> CuPolicyTask<IN, OBS, 
                 signature: params.model_signature.as_ref(),
                 verification: params.model_verification,
                 ml_dsa: params.ml_dsa_signature.as_ref(),
+                signer_key_id: params.signer_key_id,
+                trust_store: None,
             },
         )?;
+        Ok(Self {
+            params,
+            backend,
+            last_action: [0.0; ACT],
+            cycle: 0,
+            last_status: CuPolicyStatus::Idle,
+        })
+    }
+
+    /// Creates a policy task verified against an independently provisioned
+    /// [`repose_crypto::CuTrustStore`], enforcing anti-downgrade, key role
+    /// (`Deployment`), revocation, and optional validity window (`now_unix_s`).
+    pub fn from_params_with_trust_store(
+        params: CuPolicyParams<IN, OBS, ACT>,
+        trust_store: &repose_crypto::CuTrustStore,
+        now_unix_s: Option<u64>,
+    ) -> CuResult<Self> {
+        params.validate()?;
+        let backend = CuPolicyBackend::load(
+            Path::new(&params.model),
+            OBS,
+            ACT,
+            crate::provenance::ModelChecks {
+                pin: params.model_hash,
+                limit: params.max_model_bytes,
+                signature: params.model_signature.as_ref(),
+                verification: params.model_verification,
+                ml_dsa: params.ml_dsa_signature.as_ref(),
+                signer_key_id: params.signer_key_id,
+                trust_store: Some((trust_store, now_unix_s)),
+            },
+        )?;
+        Ok(Self {
+            params,
+            backend,
+            last_action: [0.0; ACT],
+            cycle: 0,
+            last_status: CuPolicyStatus::Idle,
+        })
+    }
+
+    /// Creates a policy task directly from a [`repose_crypto::CuVerifiedDeploymentBundle`],
+    /// re-verifying the bundle's `policy_onnx` artifact on read (eliminating TOCTOU)
+    /// and recording the bundle's trusted verification policy and signer key ID.
+    pub fn from_verified_bundle(
+        mut params: CuPolicyParams<IN, OBS, ACT>,
+        bundle: &repose_crypto::CuVerifiedDeploymentBundle,
+    ) -> CuResult<Self> {
+        let (bytes, identity) = crate::provenance::read_model_from_bundle(
+            bundle,
+            &params.model,
+            params.model_hash,
+            params.model_verification,
+            params.max_model_bytes,
+        )?;
+        if params.model.is_empty()
+            && let Some(artifact) = bundle
+                .manifest()
+                .artifact_of_kind(repose_crypto::CuBundleArtifactKind::PolicyOnnx)
+        {
+            params.model = artifact.path.clone();
+        }
+        // Validate non-signature task parameters (widths, decimation, OOD bounds).
+        params.model_verification = crate::CuModelVerification::HashOnly;
+        params.model_signature = None;
+        params.ml_dsa_signature = None;
+        params.validate()?;
+        params.model_verification = identity.verification;
+        params.signer_key_id = identity.signer_key_id;
+        let backend = CuPolicyBackend::load_verified(bytes, identity, OBS, ACT)?;
         Ok(Self {
             params,
             backend,
@@ -296,7 +373,7 @@ impl<const IN: usize, const OBS: usize, const ACT: usize> Freezable for CuPolicy
 
     fn thaw<D: Decoder>(&mut self, decoder: &mut D) -> Result<(), DecodeError> {
         let identity: crate::CuModelIdentity = Decode::decode(decoder)?;
-        if !self.backend.metadata.identity.matches(&identity) {
+        if !self.backend.metadata.identity.ct_matches(&identity) {
             return Err(DecodeError::Other(
                 "repose-policy-rl: keyframe model identity or verification mismatch",
             ));

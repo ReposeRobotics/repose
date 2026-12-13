@@ -127,6 +127,41 @@ pub struct CuTrustStore {
 }
 
 impl CuTrustStore {
+    // Verification only. Keep the original JSON field order, and destructure
+    // exhaustively so future signed fields require a compatibility decision.
+    fn pre_quorum_bytes(&self) -> CuResult<Vec<u8>> {
+        #[derive(Serialize)]
+        struct PreQuorum<'a> {
+            schema: &'a str,
+            store_version: u64,
+            minimum_verification: CuVerificationPolicy,
+            min_bundle_version: u64,
+            keys: &'a [CuTrustedKey],
+            revoked: &'a [CuRevokedKey],
+        }
+        let Self {
+            schema,
+            store_version,
+            minimum_verification,
+            min_bundle_version,
+            root_threshold: _,
+            deployment_threshold: _,
+            keys,
+            revoked,
+        } = self;
+        serde_json::to_vec(&PreQuorum {
+            schema,
+            store_version: *store_version,
+            minimum_verification: *minimum_verification,
+            min_bundle_version: *min_bundle_version,
+            keys,
+            revoked,
+        })
+        .map_err(|e| {
+            CuError::new_with_cause("repose-crypto: failed to encode legacy trust store", e)
+        })
+    }
+
     /// Creates a new version-1 trust store anchored at `root_key`.
     pub fn new(
         root_key: CuHybridVerifyingKey,
@@ -588,12 +623,23 @@ impl CuSignedTrustStore {
                     "repose-crypto: trust store root signer is revoked",
                 ));
             }
-            signer.verify_domain(
-                TRUST_STORE_DOMAIN,
-                &payload,
-                sig,
-                CuVerificationPolicy::HybridRequired,
-            )?;
+            let verify = |bytes: &[u8]| {
+                signer.verify_domain(
+                    TRUST_STORE_DOMAIN,
+                    bytes,
+                    sig,
+                    CuVerificationPolicy::HybridRequired,
+                )
+            };
+            if let Err(current_error) = verify(&payload) {
+                // Pre-quorum v1 stores signed the same fields except the two implicit
+                // thresholds. Never drop a non-default threshold from signed data.
+                if self.store.root_threshold != 1 || self.store.deployment_threshold != 1 {
+                    return Err(current_error);
+                }
+                let legacy = self.store.pre_quorum_bytes()?;
+                verify(&legacy)?;
+            }
         }
         if seen_signers.len() < required {
             return Err(CuError::from(

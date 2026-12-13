@@ -122,6 +122,10 @@ may be breaking.
 
 ### Fixed
 
+- Both trust-store verifiers accept pre-quorum v1 signatures with implicit
+  1-of-1 thresholds. Stores signed by `repose-cli` 0.2.0 remain valid.
+  No key rotation or re-signing is needed.
+
 - Upgraded `ed25519-dalek` from `2.2` to `3.0` (`curve25519-dalek >= 5.1.0`) in
   `repose-crypto`, `repose-policy-rl`, and `repose-cli`, resolving
   `RUSTSEC-2026-0620` across both the workspace and CLI dependency trees.

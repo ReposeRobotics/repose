@@ -26,8 +26,7 @@
 //!
 //! [`CuSessionTracker`] holds the protocol-independent rules, so every bridge
 //! enforces them the same way:
-//! - one command in flight; a request while one is pending is refused and
-//!   counted,
+//! - one command in flight, except that DisableDrives preempts other commands,
 //! - every command except [`CuSessionCommand::AcquireControl`] is refused
 //!   locally while the controller reports this client as not in control,
 //! - acknowledgements and rejections only count for the sequence number that

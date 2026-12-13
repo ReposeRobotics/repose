@@ -56,3 +56,23 @@ Behavior changes to expect:
 Keyframes of `CuSafetyShieldTask` recorded by 0.10 do not thaw in 0.11: the
 frozen state now includes the latch. Message logs still decode. Replay from
 the start of a log instead of from a keyframe.
+
+## Controller fault handling
+
+A controller that reports `Fault` stays in that state across idle cycles,
+mode changes, and replay. This includes an empty trajectory sent to cancel
+the follower. Arrange for the application to call `controller.reset_fault()`
+after resolving the fault and replacing any unwanted setpoint. The next
+cycle checks its inputs again. A continuing fault can immediately latch again.
+
+Add `max_effort: None` to exhaustive `CuControllerParams` literals to retain
+the previous unlimited output. Literals using `..Default::default()` and RON
+configs that omit the key already use that setting. For a symmetric limit,
+use `max_effort: Some(4.0)` in Rust or `"max_effort": 4.0` in RON. This
+example caps each joint at ±4 N·m for revolute joints or ±4 N for prismatic
+joints. The cap applies to the combined feedback and feedforward command
+and to gravity compensation plus damping during a hold or fault.
+
+Regenerate controller keyframes before replay. The controller now saves the
+effort limit after its rate limiter history. Joint command payloads retain
+their existing encoding.

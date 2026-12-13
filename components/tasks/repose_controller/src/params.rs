@@ -238,6 +238,7 @@ impl<const N: usize> CuEffortModel<N> {
 ///     "state_timeout": 0.2,          // s; omit to disable the watchdog
 ///     "rate_limit": {"max_speed": 1.5, "max_acceleration": 6.0},
 ///     "effort_gains": {"kp": [60.0, 60.0, 40.0, 8.0, 8.0, 4.0], "kv": 0.8},
+///     "max_effort": 4.0,             // SI per joint kind (N·m / N)
 ///     "effort_model": {"chain": "igus_rebel", "inertia": {"links": [ /* 6 links */ ]}},
 /// }
 /// ```
@@ -283,6 +284,10 @@ pub struct CuControllerParams<const N: usize> {
     /// compensation is all that holds the arm.
     #[serde(default)]
     pub effort_gains: CuEffortGains<N>,
+    /// Symmetric SI effort bound per joint (N·m revolute, N prismatic).
+    /// None leaves tracking and braking efforts unlimited.
+    #[serde(default)]
+    pub max_effort: Option<f64>,
     /// Optional rigid-body model. With it, effort mode adds inverse-dynamics
     /// feedforward to the PD feedback and gravity compensation to the
     /// hold/fault brake. `None` keeps effort mode pure PD.
@@ -307,6 +312,7 @@ impl<const N: usize> Default for CuControllerParams<N> {
             state_timeout: None,
             rate_limit: None,
             effort_gains: CuEffortGains::default(),
+            max_effort: None,
             effort_model: None,
         }
     }
@@ -336,6 +342,14 @@ impl<const N: usize> CuControllerParams<N> {
                     "repose-controller: 'rate_limit' requires 'mode: position'",
                 ));
             }
+        }
+        if self
+            .max_effort
+            .is_some_and(|limit| !limit.is_finite() || limit <= 0.0)
+        {
+            return Err(CuError::from(
+                "repose-controller: 'max_effort' must be positive and finite",
+            ));
         }
         self.effort_gains.validate()?;
         if let Some(model) = &self.effort_model {

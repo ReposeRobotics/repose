@@ -130,7 +130,7 @@ pub struct CuSessionTracker {
     state: CuSessionState,
     outgoing: Option<CuSessionCommand>,
     /// Taken by the bridge but not yet confirmed with `mark_sent`.
-    in_transit: bool,
+    in_transit: Option<CuSessionCommand>,
     /// Control was lost while a command was in transit.
     transit_cancelled: bool,
     /// Whether control was already held when `AcquireControl` went out.
@@ -152,15 +152,29 @@ impl CuSessionTracker {
 
     /// True while a command is queued or awaiting its answer.
     pub fn is_busy(&self) -> bool {
-        self.outgoing.is_some() || self.in_transit || self.state.result == CuSessionResult::Pending
+        self.outgoing.is_some()
+            || self.in_transit.is_some()
+            || self.state.result == CuSessionResult::Pending
     }
 
     /// Handle one request from Copper.
     pub fn request(&mut self, command: CuSessionCommand) -> CuSessionDecision {
         self.changed = true;
         if self.is_busy() {
-            self.state.refused = self.state.refused.saturating_add(1);
-            return CuSessionDecision::Refused;
+            let active = self.outgoing.or(self.in_transit).or(self.state.command);
+            if command != CuSessionCommand::DisableDrives
+                || !self.state.control_acquired
+                || active == Some(command)
+            {
+                self.state.refused = self.state.refused.saturating_add(1);
+                return CuSessionDecision::Refused;
+            }
+            // Retire the old sequence before the bridge takes the disable.
+            self.in_transit = None;
+            self.transit_cancelled = false;
+            if self.state.result == CuSessionResult::Pending {
+                self.state.result = CuSessionResult::Idle;
+            }
         }
         if command != CuSessionCommand::AcquireControl && !self.state.control_acquired {
             self.state.command = Some(command);
@@ -177,16 +191,19 @@ impl CuSessionTracker {
     /// [`mark_sent`](Self::mark_sent) once written.
     pub fn take_outgoing(&mut self) -> Option<CuSessionCommand> {
         let command = self.outgoing.take();
-        self.in_transit |= command.is_some();
+        self.in_transit = command.or(self.in_transit);
         command
     }
 
     /// Record that `command` went out with protocol sequence `sequence`.
     pub fn mark_sent(&mut self, command: CuSessionCommand, sequence: u32) {
+        if self.in_transit != Some(command) {
+            return;
+        }
         // Only act on the loss if control is still absent; it may have returned.
         let lost_in_transit =
             core::mem::take(&mut self.transit_cancelled) && !self.state.control_acquired;
-        self.in_transit = false;
+        self.in_transit = None;
         if command == CuSessionCommand::AcquireControl {
             self.held_before_acquire = self.state.control_acquired;
         }
@@ -272,7 +289,7 @@ impl CuSessionTracker {
     /// The transport was lost: nothing is pending and nothing is held.
     pub fn on_disconnected(&mut self) {
         self.outgoing = None;
-        self.in_transit = false;
+        self.in_transit = None;
         self.transit_cancelled = false;
         if self.state.result == CuSessionResult::Pending {
             self.state.result = CuSessionResult::Idle;
@@ -320,7 +337,7 @@ impl CuSessionTracker {
         {
             self.outgoing = None;
         }
-        self.transit_cancelled |= self.in_transit;
+        self.transit_cancelled |= self.in_transit.is_some();
         if self.state.result == CuSessionResult::Pending
             && self.state.command.is_some_and(needs_control)
         {
@@ -368,6 +385,36 @@ mod tests {
         assert_eq!(tracker.state().result, CuSessionResult::Pending);
         tracker.on_control_report(true);
         assert_eq!(tracker.state().result, CuSessionResult::Acknowledged);
+    }
+
+    #[test]
+    fn disable_preempts_queued_in_transit_and_pending_enable() {
+        for phase in 0..3 {
+            let mut tracker = CuSessionTracker::default();
+            tracker.on_control_report(true);
+            let enable = CuSessionCommand::EnableDrives;
+            let disable = CuSessionCommand::DisableDrives;
+            assert_eq!(tracker.request(enable), CuSessionDecision::Send);
+            if phase >= 1 {
+                assert_eq!(tracker.take_outgoing(), Some(enable));
+            }
+            if phase == 2 {
+                tracker.mark_sent(enable, 1);
+            }
+            assert_eq!(tracker.request(disable), CuSessionDecision::Send);
+            tracker.on_acknowledged(1);
+            assert!(!tracker.state().drives_enabled);
+            assert_eq!(tracker.take_outgoing(), Some(disable));
+            tracker.mark_sent(disable, 2);
+            if phase == 1 {
+                tracker.mark_sent(enable, 1);
+            }
+            tracker.on_acknowledged(1);
+            assert!(!tracker.state().drives_enabled);
+            tracker.on_acknowledged(2);
+            assert_eq!(tracker.state().result, CuSessionResult::Acknowledged);
+            assert!(!tracker.is_busy());
+        }
     }
 
     #[test]

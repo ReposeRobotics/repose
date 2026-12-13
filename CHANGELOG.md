@@ -32,6 +32,16 @@ may be breaking.
     acceleration; malformed payloads report `HeldJointLimits`), and
     `require_scene` now reports `HeldMissingScene` while idle too.
   - The frozen task state adds the latch; keyframes recorded by 0.10 do not thaw.
+- Controller faults now latch until `reset_fault()`. Add `max_effort: None` to
+  exhaustive `CuControllerParams` literals. A positive finite bound limits both
+  tracking and braking. Controller keyframes now include this setting and
+  require regeneration. See the [migration guide](docs/migration-0.11.md#controller-fault-handling).
+
+### Fixed
+
+- Make `DisableDrives` preempt other session commands while in control,
+  drive configured gripper outputs low on fault, and reject bincode
+  trajectories whose length exceeds capacity.
 
 ### Added
 

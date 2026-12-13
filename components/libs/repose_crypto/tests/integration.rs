@@ -1179,3 +1179,57 @@ fn test_m_of_n_quorum_root_and_deployment_bundles_and_attack_defenses() {
         .is_ok()
     );
 }
+
+#[test]
+fn legacy_root_signature_cannot_authorize_changed_thresholds_or_content() {
+    let mut fx = fixture_keys();
+    let second = CuHybridSigningKey::from_seeds([33; 32], [34; 32]);
+    let roots = [fx.root_sk.verifying_key(), second.verifying_key()];
+    for (role, key) in [
+        (CuKeyRole::Root, second.verifying_key()),
+        (
+            CuKeyRole::Deployment,
+            CuHybridSigningKey::from_seeds([35; 32], [36; 32]).verifying_key(),
+        ),
+    ] {
+        fx.store
+            .add_key(CuTrustedKey {
+                key,
+                role,
+                label: "additional".into(),
+                generation: 1,
+                not_before_unix_s: None,
+                not_after_unix_s: None,
+            })
+            .unwrap();
+    }
+    let mut signed = fx.store.sign_with_root(&fx.root_sk).unwrap();
+    let current = serde_json::to_string(&signed.store).unwrap();
+    let old = current.replacen(r#""root_threshold":1,"deployment_threshold":1,"#, "", 1);
+    assert_ne!(old, current);
+    signed.root_signature = fx
+        .root_sk
+        .sign_domain(
+            repose_crypto::TRUST_STORE_DOMAIN,
+            old.as_bytes(),
+            CuVerificationPolicy::HybridRequired,
+        )
+        .unwrap();
+    signed.verify_with_roots(&roots, 1).unwrap();
+    assert!(signed.verify_with_roots(&roots, 2).is_err());
+    assert!(
+        signed
+            .verify_with_roots_and_threshold(&roots, 1, 2)
+            .is_err()
+    );
+
+    let mut changed = signed.clone();
+    changed.store.min_bundle_version += 1;
+    assert!(changed.verify_with_roots(&roots, 1).is_err());
+    let mut changed = signed.clone();
+    changed.store.set_deployment_threshold(2).unwrap();
+    assert!(changed.verify_with_roots(&roots, 1).is_err());
+    signed.store.set_root_threshold(2).unwrap();
+    signed.cosign_with_root(&second).unwrap();
+    assert!(signed.verify_with_roots(&roots, 1).is_err());
+}

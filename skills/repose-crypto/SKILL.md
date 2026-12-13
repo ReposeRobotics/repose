@@ -45,6 +45,10 @@ The trust store enforces `minimum_verification` (anti-downgrade),
 optional M-of-N quorum thresholds (`root_threshold` and `deployment_threshold`,
 both defaulting to `1` so single-signer workflows remain the default).
 
+Pre-quorum v1 trust stores remain verifiable with both thresholds set to
+one. New stores sign explicit thresholds. Verifier-side minimum thresholds
+and version floors still apply to older signatures.
+
 ## Optional M-of-N Quorum (Opt-In)
 
 Teams can require multiple distinct keys to authorize trust-store updates and/or

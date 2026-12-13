@@ -568,6 +568,39 @@ pub struct TrustStore {
 }
 
 impl TrustStore {
+    // Verification only. Keep the original JSON field order, and destructure
+    // exhaustively so future signed fields require a compatibility decision.
+    fn pre_quorum_bytes(&self) -> io::Result<Vec<u8>> {
+        #[derive(Serialize)]
+        struct PreQuorum<'a> {
+            schema: &'a str,
+            store_version: u64,
+            minimum_verification: VerificationPolicy,
+            min_bundle_version: u64,
+            keys: &'a [TrustedKey],
+            revoked: &'a [RevokedKey],
+        }
+        let Self {
+            schema,
+            store_version,
+            minimum_verification,
+            min_bundle_version,
+            root_threshold: _,
+            deployment_threshold: _,
+            keys,
+            revoked,
+        } = self;
+        serde_json::to_vec(&PreQuorum {
+            schema,
+            store_version: *store_version,
+            minimum_verification: *minimum_verification,
+            min_bundle_version: *min_bundle_version,
+            keys,
+            revoked,
+        })
+        .map_err(|e| err(format!("failed to encode legacy trust store: {e}")))
+    }
+
     pub fn new(
         root_key: HybridVerifyingKey,
         root_label: impl Into<String>,
@@ -872,12 +905,23 @@ impl SignedTrustStore {
             if self.store.is_revoked(signer.key_id) {
                 return Err(err("trust store root signer is revoked"));
             }
-            signer.verify_domain(
-                TRUST_STORE_DOMAIN,
-                &payload,
-                sig,
-                VerificationPolicy::HybridRequired,
-            )?;
+            let verify = |bytes: &[u8]| {
+                signer.verify_domain(
+                    TRUST_STORE_DOMAIN,
+                    bytes,
+                    sig,
+                    VerificationPolicy::HybridRequired,
+                )
+            };
+            if let Err(current_error) = verify(&payload) {
+                // Pre-quorum v1 stores signed the same fields except the two implicit
+                // thresholds. Never drop a non-default threshold from signed data.
+                if self.store.root_threshold != 1 || self.store.deployment_threshold != 1 {
+                    return Err(current_error);
+                }
+                let legacy = self.store.pre_quorum_bytes()?;
+                verify(&legacy)?;
+            }
         }
         if seen.len() < required {
             return Err(err(
@@ -1752,4 +1796,47 @@ fn collect_bundle_files(root: &Path, current: &Path, out: &mut Vec<String>) -> i
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod compatibility_tests {
+    use super::*;
+
+    #[test]
+    fn verify_pre_quorum_and_explicit_v1_signatures() {
+        let sk = HybridSigningKey::from_seeds([1; 32], [2; 32]);
+        let roots = [sk.verifying_key()];
+        let store = TrustStore::new(
+            sk.verifying_key(),
+            "root",
+            VerificationPolicy::HybridRequired,
+            1,
+        )
+        .unwrap();
+        let mut signed = store.sign_with_root(&sk).unwrap();
+        let current = serde_json::to_string(&store).unwrap();
+        let fields = r#""root_threshold":1,"deployment_threshold":1,"#;
+        assert!(current.contains(fields));
+        signed.verify_with_roots(&roots, 1).unwrap();
+        let old = current.replacen(fields, "", 1);
+        signed.root_signature = sk
+            .sign_domain(
+                TRUST_STORE_DOMAIN,
+                old.as_bytes(),
+                VerificationPolicy::HybridRequired,
+            )
+            .unwrap();
+        let wire = serde_json::to_string(&signed)
+            .unwrap()
+            .replacen(fields, "", 1);
+        let mut decoded: SignedTrustStore = serde_json::from_str(&wire).unwrap();
+        decoded.verify_with_roots(&roots, 1).unwrap();
+        assert!(
+            decoded
+                .verify_with_roots_and_threshold(&roots, 1, 2)
+                .is_err()
+        );
+        decoded.store.store_version += 1;
+        assert!(decoded.verify_with_roots(&roots, 1).is_err());
+    }
 }

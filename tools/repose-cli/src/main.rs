@@ -30,7 +30,7 @@ Commands:
 Run `repose <command> --help` for command options.";
 
 const NEW_USAGE: &str = "\
-Usage: repose new <project_name> [--robot <robot>] [--branch <branch>] [--no-bundle]
+Usage: repose new <project_name> [--robot <robot>] [--branch <branch>] [--no-bundle] [--no-compliance]
 
 Creates a robot app in a new directory from the repose-bridges template and
 initializes a post-quantum (Ed25519 + ML-DSA-65) trust store and signed
@@ -40,6 +40,7 @@ Options:
   --robot <robot>    so_arm (default, simulated SO-ARM100), ur5e, igus_rebel
   --branch <branch>  template branch to use (default: master)
   --no-bundle        skip initializing trust/ and signed deployment/ bundle
+  --no-compliance    skip SECURITY.md, compliance/cra/ templates and the CI workflow
 
 With so_arm, `cd <project_name> && cargo run` starts the MuJoCo simulator for
 you. ur5e and igus_rebel can move real hardware.";
@@ -49,6 +50,7 @@ struct NewArgs {
     robot: String,
     branch: String,
     init_bundle: bool,
+    init_compliance: bool,
 }
 
 fn main() -> ExitCode {
@@ -91,6 +93,7 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
     let mut robot = String::from("so_arm");
     let mut branch = String::from("master");
     let mut init_bundle = true;
+    let mut init_compliance = true;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -105,6 +108,7 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
                 }
             }
             "--no-bundle" => init_bundle = false,
+            "--no-compliance" => init_compliance = false,
             flag if flag.starts_with('-') => {
                 return Err(io::Error::other(format!(
                     "unknown option `{flag}`\n\n{NEW_USAGE}"
@@ -137,6 +141,7 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
         robot,
         branch,
         init_bundle,
+        init_compliance,
     })
 }
 
@@ -160,6 +165,9 @@ fn create(args: &NewArgs) -> io::Result<()> {
     } else {
         None
     };
+    if args.init_compliance {
+        cra::scaffold(Path::new(&args.name), true)?;
+    }
     println!();
     if args.robot == "so_arm" {
         println!(
@@ -188,6 +196,17 @@ fn create(args: &NewArgs) -> io::Result<()> {
         );
         println!(
             "Keys:    .repose/keys/ is gitignored; move root.key.json offline before production."
+        );
+    }
+    if args.init_compliance {
+        println!();
+        println!(
+            "CRA evidence templates written to {0}/SECURITY.md and {0}/compliance/cra/.",
+            args.name
+        );
+        println!(
+            "Check:   cd {} && repose audit   (see compliance/cra/README.md)",
+            args.name
         );
     }
     Ok(())

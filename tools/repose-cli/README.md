@@ -98,6 +98,18 @@ controller address in `copperconfig.ron` before starting either profile.
 
 ## CRA readiness evidence
 
+`repose new` writes `SECURITY.md`, templates for every document below and
+`.github/workflows/repose-ci.yml`. For an existing project run:
+
+```sh
+repose audit init            # never overwrites existing files; --no-ci skips the workflow
+```
+
+Each template marks open decisions with `TODO(repose-cra)`. A document that
+still contains the marker is reported as `missing`, so `--strict` blocks until
+every field is answered. `compliance/cra/README.md` maps each file to its CRA
+article.
+
 Run the offline collector from a Rust robot project or a Cargo workspace.
 `repose audit` defaults to the CRA profile. It reads local evidence without
 building the project, fetching advisories or executing project scripts.

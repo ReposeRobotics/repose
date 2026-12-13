@@ -2,12 +2,13 @@
 use crate::{bundle, crypto};
 use repose_audit::{Finding, Status};
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const HELP: &str = "Usage: repose audit [cra] [options]
+       repose audit init [--project DIR] [--no-ci]
 
 Collect selected EU Cyber Resilience Act evidence offline.
   --project DIR     Project root (default current directory)
@@ -15,7 +16,10 @@ Collect selected EU Cyber Resilience Act evidence offline.
   --json            Print the report as JSON
   --out DIR         Export report.json and available sbom.cdx.json to a new directory
   --sign-key FILE   Sign the exported report with an authorized audit key
-  --strict          Also block on missing evidence
+  --strict          Also block on missing evidence or unanswered template fields
+
+`repose audit init` writes SECURITY.md, compliance/cra/ templates and a GitHub
+Actions workflow without overwriting existing files.
 
 Exit codes: 0 collected, 1 command error, 2 failed checks or strict gaps.
 Document presence does not establish conformity.";
@@ -25,6 +29,15 @@ pub fn run(args: &[String]) -> ExitCode {
         println!("{HELP}");
         return ExitCode::SUCCESS;
     }
+    if args.first().is_some_and(|a| a == "init") {
+        return match init(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("repose audit init: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match collect(args) {
         Ok(true) => ExitCode::from(2),
         Ok(false) => ExitCode::SUCCESS,
@@ -33,6 +46,183 @@ pub fn run(args: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Reusable workflow ref used by scaffolded downstream CI.
+const REPOSE_WORKFLOW_REF: &str = "v0.11";
+
+const TEMPLATES: &[(&str, &str)] = &[
+    ("SECURITY.md", include_str!("../templates/cra/SECURITY.md")),
+    (
+        "compliance/cra/README.md",
+        include_str!("../templates/cra/README.md"),
+    ),
+    (
+        "compliance/cra/applicability.md",
+        include_str!("../templates/cra/applicability.md"),
+    ),
+    (
+        "compliance/cra/risk-assessment.md",
+        include_str!("../templates/cra/risk-assessment.md"),
+    ),
+    (
+        "compliance/cra/secure-defaults.md",
+        include_str!("../templates/cra/secure-defaults.md"),
+    ),
+    (
+        "compliance/cra/security-tests.md",
+        include_str!("../templates/cra/security-tests.md"),
+    ),
+    (
+        "compliance/cra/support.md",
+        include_str!("../templates/cra/support.md"),
+    ),
+    (
+        "compliance/cra/updates.md",
+        include_str!("../templates/cra/updates.md"),
+    ),
+    (
+        "compliance/cra/incident-response.md",
+        include_str!("../templates/cra/incident-response.md"),
+    ),
+    (
+        "compliance/cra/technical-documentation.md",
+        include_str!("../templates/cra/technical-documentation.md"),
+    ),
+];
+
+const CI_WORKFLOW: (&str, &str) = (
+    ".github/workflows/repose-ci.yml",
+    include_str!("../templates/cra/repose-ci.yml"),
+);
+
+fn init(args: &[String]) -> io::Result<()> {
+    let mut project = Path::new(".");
+    let mut ci = true;
+    let mut args = args.iter().map(String::as_str);
+    while let Some(flag) = args.next() {
+        match flag {
+            "--project" => {
+                project = args
+                    .next()
+                    .filter(|s| !s.is_empty() && !s.starts_with("--"))
+                    .map(Path::new)
+                    .ok_or_else(|| io::Error::other("--project requires a path"))?;
+            }
+            "--no-ci" => ci = false,
+            _ => return Err(io::Error::other(format!("unknown option {flag}"))),
+        }
+    }
+    let written = scaffold(project, ci)?;
+    let mut out = io::stdout().lock();
+    for (path, created) in &written {
+        writeln!(
+            out,
+            "{:<8} {path}",
+            if *created { "created" } else { "kept" }
+        )?;
+    }
+    writeln!(
+        out,
+        "\nReplace every {} in these files, then run `repose audit`.",
+        repose_audit::TEMPLATE_MARKER
+    )?;
+    if ci {
+        writeln!(
+            out,
+            "Commit {} to run cargo audit and collect evidence in CI.",
+            CI_WORKFLOW.0
+        )?;
+    }
+    Ok(())
+}
+
+/// Write CRA templates into `project`, keeping existing files. Returns each path and whether it was created.
+pub fn scaffold(project: &Path, ci: bool) -> io::Result<Vec<(&'static str, bool)>> {
+    if !project.is_dir() {
+        return Err(io::Error::other("expected a project directory"));
+    }
+    let name = project_name(project);
+    let verify_bundle = project.join(bundle::DEFAULT_BUNDLE_DIR).is_dir();
+    let mut written = Vec::new();
+    for &(relative, template) in TEMPLATES.iter().chain(ci.then_some(&CI_WORKFLOW)) {
+        let body = template
+            .replace("{{project}}", &name)
+            .replace("{{repose_ref}}", REPOSE_WORKFLOW_REF)
+            .replace(
+                "verify-bundle: true",
+                if verify_bundle {
+                    "verify-bundle: true"
+                } else {
+                    "verify-bundle: false"
+                },
+            );
+        written.push((relative, write_new(project, relative, body.as_bytes())?));
+    }
+    Ok(written)
+}
+
+// Refuse linked directories so templates never land outside the project.
+fn write_new(project: &Path, relative: &str, bytes: &[u8]) -> io::Result<bool> {
+    let path = project.join(relative);
+    if let Some(parent) = Path::new(relative).parent() {
+        let mut dir = project.to_path_buf();
+        for part in parent.iter() {
+            dir.push(part);
+            match fs::symlink_metadata(&dir) {
+                Ok(meta) if meta.is_symlink() || !meta.is_dir() => {
+                    return Err(io::Error::other(format!(
+                        "{} is not a regular directory",
+                        dir.display()
+                    )));
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => fs::create_dir(&dir)?,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+    {
+        Ok(mut file) => {
+            file.write_all(bytes)?;
+            Ok(true)
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+fn project_name(project: &Path) -> String {
+    let from_manifest = fs::read_to_string(project.join("Cargo.toml"))
+        .ok()
+        .and_then(|text| toml::from_str::<toml::Value>(&text).ok())
+        .and_then(|manifest| {
+            manifest
+                .get("package")?
+                .get("name")?
+                .as_str()
+                .map(str::to_owned)
+        });
+    from_manifest
+        .or_else(|| {
+            project
+                .canonicalize()
+                .ok()?
+                .file_name()?
+                .to_str()
+                .map(str::to_owned)
+        })
+        .filter(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        })
+        .unwrap_or_else(|| "This product".into())
 }
 
 fn collect(args: &[String]) -> io::Result<bool> {

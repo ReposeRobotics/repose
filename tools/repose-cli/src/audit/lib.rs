@@ -8,6 +8,9 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::Path;
 
+/// Marks an unanswered field in documents created by `repose audit init`.
+pub const TEMPLATE_MARKER: &str = "TODO(repose-cra)";
+
 /// Result of a narrow evidence check. Review items always require human judgement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -240,9 +243,7 @@ pub fn collect_cra(root: &Path, generated_unix_s: u64) -> io::Result<Evidence> {
                         )
                     }),
                     "vulnerabilities" => advisory_result(&bytes),
-                    _ => std::str::from_utf8(&bytes)
-                        .map(|_| (Status::Present, action.to_owned()))
-                        .map_err(|_| io::Error::other("expected UTF-8 documentation")),
+                    _ => document(&bytes, action),
                 };
                 match check {
                     Ok((status, detail)) => {
@@ -276,6 +277,18 @@ pub fn collect_cra(root: &Path, generated_unix_s: u64) -> io::Result<Evidence> {
         sbom_sha384: sbom.as_deref().map(digest),
     };
     Ok(Evidence { report, sbom })
+}
+
+fn document(bytes: &[u8], action: &str) -> io::Result<(Status, String)> {
+    let text =
+        std::str::from_utf8(bytes).map_err(|_| io::Error::other("expected UTF-8 documentation"))?;
+    Ok(match text.matches(TEMPLATE_MARKER).count() {
+        0 => (Status::Present, action.to_owned()),
+        open => (
+            Status::Missing,
+            format!("{open} unanswered {TEMPLATE_MARKER} fields. {action}"),
+        ),
+    })
 }
 
 fn project_detail(bytes: &[u8]) -> io::Result<String> {

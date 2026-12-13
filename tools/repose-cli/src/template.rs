@@ -233,6 +233,7 @@ mod tests {
                 robot: robot.into(),
                 branch: "master".into(),
                 init_bundle: true,
+                init_compliance: true,
             };
             prepare(&source, &dest, &args, "localhost:1234")?;
             assert_eq!(fs::read_to_string(dest.join("Cargo.toml"))?, "my_robot");

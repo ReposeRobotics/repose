@@ -10,8 +10,12 @@ Run `repose audit` or `repose audit cra` at the project root. Use
 does not execute project code, and does not edit the project by default.
 
 1. Prepare `Cargo.toml`, `Cargo.lock`, `SECURITY.md` and the documents listed
-   by the report in `compliance/cra/`. Use the version and build being assessed.
-   Do not fill missing evidence with placeholders.
+   by the report in `compliance/cra/`. `repose audit init` creates templates
+   for missing documents and a CI workflow without overwriting existing files
+   (`repose new` does this unless `--no-compliance`). Use the version and build
+   being assessed. Replace each `TODO(repose-cra)` with a real answer; the
+   report shows documents that still contain it as `missing`. Never invent
+   owners, dates or decisions the user has not given.
 2. Run `cargo audit --json > compliance/cra/cargo-audit.json` separately
    with a current advisory database. Review warnings, ignores and target
    filters. Keep the report even if the scanner exits with findings.

@@ -1,0 +1,24 @@
+name: Repose CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: '23 5 * * 1' # Weekly, catches newly published advisories.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repose:
+    uses: ReposeRobotics/repose/.github/workflows/repose-project-ci.yml@{{repose_ref}}
+    with:
+      project-dir: "."
+      verify-bundle: true
+      # Set to true once every TODO(repose-cra) in compliance/cra/ is resolved.
+      strict-cra: false
+    secrets:
+      # Optional Audit-role key that signs the exported CRA report.
+      REPOSE_AUDIT_KEY_JSON: ${{ secrets.REPOSE_AUDIT_KEY_JSON }}

@@ -183,7 +183,8 @@ cargo run
 [`repose audit`](tools/repose-cli/README.md#cra-readiness-evidence) in the app
 directory to review CRA evidence gaps, verify the signed deployment and
 compare its configuration with the project. Use `repose audit init` to add the
-templates to an existing project.
+templates to an existing project. The [CRA integration guide](docs/cra-integration.md)
+walks through roles, setup, release evidence and Repose component checks.
 
 `repose new` pulls the robot-app template from
 [repose-bridges](https://github.com/ReposeRobotics/repose-bridges), which keeps

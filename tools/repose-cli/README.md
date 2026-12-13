@@ -98,6 +98,9 @@ controller address in `copperconfig.ron` before starting either profile.
 
 ## CRA readiness evidence
 
+See the [CRA integration guide](../../docs/cra-integration.md) for the
+end-to-end path from `repose new` to release evidence.
+
 `repose new` writes `SECURITY.md`, templates for every document below and
 `.github/workflows/repose-ci.yml`. For an existing project run:
 

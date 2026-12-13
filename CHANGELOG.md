@@ -31,6 +31,8 @@ may be breaking.
 
 ### Added
 
+- `docs/cra-integration.md` explains CRA roles, project setup, release
+  evidence and how to review Repose as a third-party component.
 - `repose audit init` writes `SECURITY.md`, CRA evidence templates under
   `compliance/cra/` and a `.github/workflows/repose-ci.yml` that calls the
   reusable project workflow. Existing files are kept. `repose new` runs it by

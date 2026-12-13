@@ -17,6 +17,7 @@ use repose_crypto::CuTrustedKey;
 use repose_crypto::CuVerificationPolicy;
 use repose_crypto::CuVerifiedDeploymentBundle;
 use repose_crypto::DEFAULT_MAX_ARTIFACT_BYTES;
+use repose_crypto::cosign_deployment_bundle;
 use repose_crypto::decode_ed25519_signature_file;
 use repose_crypto::decode_ml_dsa_65_signature_file;
 use repose_crypto::read_bounded_regular_file;
@@ -33,9 +34,11 @@ Usage: repose-crypto <command> [options]
 Commands:
   keygen         Generate an offline hybrid Ed25519 + ML-DSA-65 keypair
   trust-init     Create and root-sign a new trust store
+  trust-cosign   Append an offline root co-signature to a signed trust store
   trust-rotate   Rotate or revoke a key in a signed trust store
-  trust-verify   Verify a signed trust store against a pinned root public key
+  trust-verify   Verify a signed trust store against pinned root public key(s)
   bundle-sign    Seal and hybrid-sign a deployment/ bundle directory
+  bundle-cosign  Append an additional deployment co-signature to deployment/manifest.sigs.json
   bundle-verify  Verify a signed deployment/ bundle against a signed trust store
   file-sign      Create detached Ed25519 and ML-DSA-65 signatures for a file
   file-verify    Verify detached file signature(s) against a signed trust store
@@ -55,9 +58,11 @@ fn main() -> ExitCode {
     let result = match args[0].as_str() {
         "keygen" => cmd_keygen(&args[1..]),
         "trust-init" => cmd_trust_init(&args[1..]),
+        "trust-cosign" => cmd_trust_cosign(&args[1..]),
         "trust-rotate" => cmd_trust_rotate(&args[1..]),
         "trust-verify" => cmd_trust_verify(&args[1..]),
         "bundle-sign" => cmd_bundle_sign(&args[1..]),
+        "bundle-cosign" => cmd_bundle_cosign(&args[1..]),
         "bundle-verify" => cmd_bundle_verify(&args[1..]),
         "file-sign" => cmd_file_sign(&args[1..]),
         "file-verify" => cmd_file_verify(&args[1..]),
@@ -101,9 +106,12 @@ fn cmd_keygen(args: &[String]) -> CuResult<()> {
 
 fn cmd_trust_init(args: &[String]) -> CuResult<()> {
     let mut root_key_path: Option<String> = None;
+    let mut root_cosign_paths: Vec<String> = Vec::new();
     let mut root_label = String::from("offline-root");
     let mut min_policy = CuVerificationPolicy::HybridRequired;
     let mut min_bundle_version = 1u64;
+    let mut root_threshold = 1u8;
+    let mut deployment_threshold = 1u8;
     let mut out_path: Option<String> = None;
     let mut additions: Vec<(String, CuKeyRole, String)> = Vec::new();
 
@@ -111,12 +119,27 @@ fn cmd_trust_init(args: &[String]) -> CuResult<()> {
     while i < args.len() {
         match args[i].as_str() {
             "--root-key" => root_key_path = Some(next_val(args, &mut i, "--root-key")?),
+            "--root-cosign-key" => {
+                root_cosign_paths.push(next_val(args, &mut i, "--root-cosign-key")?);
+            }
             "--root-label" => root_label = next_val(args, &mut i, "--root-label")?,
             "--min-policy" => min_policy = parse_policy(&next_val(args, &mut i, "--min-policy")?)?,
             "--min-bundle-version" => {
                 min_bundle_version = parse_u64(
                     &next_val(args, &mut i, "--min-bundle-version")?,
                     "min-bundle-version",
+                )?;
+            }
+            "--root-threshold" => {
+                root_threshold = parse_u8(
+                    &next_val(args, &mut i, "--root-threshold")?,
+                    "root-threshold",
+                )?;
+            }
+            "--deployment-threshold" => {
+                deployment_threshold = parse_u8(
+                    &next_val(args, &mut i, "--deployment-threshold")?,
+                    "deployment-threshold",
                 )?;
             }
             "--add-key" => {
@@ -151,12 +174,51 @@ fn cmd_trust_init(args: &[String]) -> CuResult<()> {
             not_after_unix_s: None,
         })?;
     }
-    let signed = store.sign_with_root(&root_sk)?;
+    store.set_root_threshold(root_threshold)?;
+    store.set_deployment_threshold(deployment_threshold)?;
+
+    let mut signed = store.sign_with_root(&root_sk)?;
+    for cosign_path in root_cosign_paths {
+        let sk = CuHybridSigningKey::load_json(Path::new(&cosign_path))?;
+        signed.cosign_with_root(&sk)?;
+    }
     signed.save_json(Path::new(&out_path))?;
     println!(
-        "store_version={} keys={}",
+        "store_version={} root_threshold={} deployment_threshold={} root_sigs={} keys={}",
         signed.store.store_version,
+        signed.store.root_threshold,
+        signed.store.deployment_threshold,
+        1 + signed.additional_root_signatures.len(),
         signed.store.keys.len()
+    );
+    Ok(())
+}
+
+fn cmd_trust_cosign(args: &[String]) -> CuResult<()> {
+    let mut store_path: Option<String> = None;
+    let mut root_key_path: Option<String> = None;
+    let mut out_path: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--store" => store_path = Some(next_val(args, &mut i, "--store")?),
+            "--root-key" => root_key_path = Some(next_val(args, &mut i, "--root-key")?),
+            "--out" => out_path = Some(next_val(args, &mut i, "--out")?),
+            flag => return Err(CuError::from(format!("unknown option '{flag}'"))),
+        }
+        i += 1;
+    }
+    let store_path = store_path.ok_or_else(|| CuError::from("missing --store"))?;
+    let root_key_path = root_key_path.ok_or_else(|| CuError::from("missing --root-key"))?;
+    let out_path = out_path.unwrap_or_else(|| store_path.clone());
+
+    let mut signed = CuSignedTrustStore::load_json(Path::new(&store_path))?;
+    let root_sk = CuHybridSigningKey::load_json(Path::new(&root_key_path))?;
+    let total = signed.cosign_with_root(&root_sk)?;
+    signed.save_json(Path::new(&out_path))?;
+    println!(
+        "cosigned store_version={} root_sigs={total}/{}",
+        signed.store.store_version, signed.store.root_threshold
     );
     Ok(())
 }
@@ -164,13 +226,16 @@ fn cmd_trust_init(args: &[String]) -> CuResult<()> {
 fn cmd_trust_rotate(args: &[String]) -> CuResult<()> {
     let mut store_path: Option<String> = None;
     let mut root_key_path: Option<String> = None;
-    let mut root_pub_path: Option<String> = None;
+    let mut root_cosign_paths: Vec<String> = Vec::new();
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut add_key_path: Option<String> = None;
     let mut role: Option<CuKeyRole> = None;
     let mut label: Option<String> = None;
     let mut generation = 2u64;
     let mut revoke_id: Option<CuKeyId> = None;
     let mut revoke_reason: Option<String> = None;
+    let mut root_threshold: Option<u8> = None;
+    let mut deployment_threshold: Option<u8> = None;
     let mut out_path: Option<String> = None;
 
     let mut i = 0;
@@ -178,7 +243,10 @@ fn cmd_trust_rotate(args: &[String]) -> CuResult<()> {
         match args[i].as_str() {
             "--store" => store_path = Some(next_val(args, &mut i, "--store")?),
             "--root-key" => root_key_path = Some(next_val(args, &mut i, "--root-key")?),
-            "--root-pub" => root_pub_path = Some(next_val(args, &mut i, "--root-pub")?),
+            "--root-cosign-key" => {
+                root_cosign_paths.push(next_val(args, &mut i, "--root-cosign-key")?);
+            }
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--add-key" => add_key_path = Some(next_val(args, &mut i, "--add-key")?),
             "--role" => role = Some(parse_role(&next_val(args, &mut i, "--role")?)?),
             "--label" => label = Some(next_val(args, &mut i, "--label")?),
@@ -186,9 +254,21 @@ fn cmd_trust_rotate(args: &[String]) -> CuResult<()> {
                 generation = parse_u64(&next_val(args, &mut i, "--generation")?, "generation")?;
             }
             "--revoke" => {
-                revoke_id = Some(CuKeyId::from_hex(&next_val(args, &mut i, "--revoke")?)?)
+                revoke_id = Some(CuKeyId::from_hex(&next_val(args, &mut i, "--revoke")?)?);
             }
             "--reason" => revoke_reason = Some(next_val(args, &mut i, "--reason")?),
+            "--root-threshold" => {
+                root_threshold = Some(parse_u8(
+                    &next_val(args, &mut i, "--root-threshold")?,
+                    "root-threshold",
+                )?);
+            }
+            "--deployment-threshold" => {
+                deployment_threshold = Some(parse_u8(
+                    &next_val(args, &mut i, "--deployment-threshold")?,
+                    "deployment-threshold",
+                )?);
+            }
             "--out" => out_path = Some(next_val(args, &mut i, "--out")?),
             flag => return Err(CuError::from(format!("unknown option '{flag}'"))),
         }
@@ -197,12 +277,11 @@ fn cmd_trust_rotate(args: &[String]) -> CuResult<()> {
 
     let store_path = store_path.ok_or_else(|| CuError::from("missing --store"))?;
     let root_key_path = root_key_path.ok_or_else(|| CuError::from("missing --root-key"))?;
-    let root_pub_path = root_pub_path.ok_or_else(|| CuError::from("missing --root-pub"))?;
     let out_path = out_path.ok_or_else(|| CuError::from("missing --out"))?;
+    let root_pubs = load_root_pubs(&root_pub_paths)?;
 
-    let root_pub = CuHybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
     let signed_in = CuSignedTrustStore::load_json(Path::new(&store_path))?;
-    let mut store = signed_in.verify_with_roots(&[root_pub], 1)?.clone();
+    let mut store = signed_in.verify_with_roots(&root_pubs, 1)?.clone();
 
     if let Some(add_pub) = add_key_path {
         let vk = CuHybridVerifyingKey::load_json(Path::new(&add_pub))?;
@@ -223,16 +302,37 @@ fn cmd_trust_rotate(args: &[String]) -> CuResult<()> {
     } else if let Some(old_id) = revoke_id {
         let reason = revoke_reason.unwrap_or_else(|| "revoked by operator".to_string());
         store.revoke_key(old_id, reason)?;
+    } else if root_threshold.is_none() && deployment_threshold.is_none() {
+        return Err(CuError::from(
+            "provide --add-key, --revoke, --root-threshold, or --deployment-threshold",
+        ));
     } else {
-        return Err(CuError::from("provide --add-key and/or --revoke"));
+        store.store_version = store
+            .store_version
+            .checked_add(1)
+            .ok_or_else(|| CuError::from("trust store version overflow"))?;
+    }
+
+    if let Some(t) = root_threshold {
+        store.set_root_threshold(t)?;
+    }
+    if let Some(t) = deployment_threshold {
+        store.set_deployment_threshold(t)?;
     }
 
     let root_sk = CuHybridSigningKey::load_json(Path::new(&root_key_path))?;
-    let signed_out = store.sign_with_root(&root_sk)?;
+    let mut signed_out = store.sign_with_root(&root_sk)?;
+    for cosign_path in root_cosign_paths {
+        let sk = CuHybridSigningKey::load_json(Path::new(&cosign_path))?;
+        signed_out.cosign_with_root(&sk)?;
+    }
     signed_out.save_json(Path::new(&out_path))?;
     println!(
-        "store_version={} keys={} revoked={}",
+        "store_version={} root_threshold={} deployment_threshold={} root_sigs={} keys={} revoked={}",
         signed_out.store.store_version,
+        signed_out.store.root_threshold,
+        signed_out.store.deployment_threshold,
+        1 + signed_out.additional_root_signatures.len(),
         signed_out.store.keys.len(),
         signed_out.store.revoked.len()
     );
@@ -241,29 +341,38 @@ fn cmd_trust_rotate(args: &[String]) -> CuResult<()> {
 
 fn cmd_trust_verify(args: &[String]) -> CuResult<()> {
     let mut store_path: Option<String> = None;
-    let mut root_pub_path: Option<String> = None;
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut min_version = 1u64;
+    let mut min_root_threshold = 1u8;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--store" => store_path = Some(next_val(args, &mut i, "--store")?),
-            "--root-pub" => root_pub_path = Some(next_val(args, &mut i, "--root-pub")?),
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--min-version" => {
                 min_version = parse_u64(&next_val(args, &mut i, "--min-version")?, "min-version")?;
+            }
+            "--min-root-threshold" => {
+                min_root_threshold = parse_u8(
+                    &next_val(args, &mut i, "--min-root-threshold")?,
+                    "min-root-threshold",
+                )?;
             }
             flag => return Err(CuError::from(format!("unknown option '{flag}'"))),
         }
         i += 1;
     }
     let store_path = store_path.ok_or_else(|| CuError::from("missing --store"))?;
-    let root_pub_path = root_pub_path.ok_or_else(|| CuError::from("missing --root-pub"))?;
-    let root_pub = CuHybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
+    let root_pubs = load_root_pubs(&root_pub_paths)?;
     let signed = CuSignedTrustStore::load_json(Path::new(&store_path))?;
-    let store = signed.verify_with_roots(&[root_pub], min_version)?;
+    let store =
+        signed.verify_with_roots_and_threshold(&root_pubs, min_version, min_root_threshold)?;
     println!(
-        "verified store_version={} min_bundle_version={} keys={} revoked={}",
+        "verified store_version={} min_bundle_version={} root_threshold={} deployment_threshold={} keys={} revoked={}",
         store.store_version,
         store.min_bundle_version,
+        store.root_threshold,
+        store.deployment_threshold,
         store.keys.len(),
         store.revoked.len()
     );
@@ -333,12 +442,37 @@ fn cmd_bundle_sign(args: &[String]) -> CuResult<()> {
     Ok(())
 }
 
+fn cmd_bundle_cosign(args: &[String]) -> CuResult<()> {
+    let mut dir: Option<String> = None;
+    let mut key_path: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dir" => dir = Some(next_val(args, &mut i, "--dir")?),
+            "--key" => key_path = Some(next_val(args, &mut i, "--key")?),
+            flag => return Err(CuError::from(format!("unknown option '{flag}'"))),
+        }
+        i += 1;
+    }
+    let dir = dir.ok_or_else(|| CuError::from("missing --dir"))?;
+    let key_path = key_path.ok_or_else(|| CuError::from("missing --key"))?;
+    let key = CuHybridSigningKey::load_json(Path::new(&key_path))?;
+    let total = cosign_deployment_bundle(Path::new(&dir), &key)?;
+    println!(
+        "cosigned dir={dir} signer={} total_sigs={total}",
+        key.key_id()
+    );
+    Ok(())
+}
+
 fn cmd_bundle_verify(args: &[String]) -> CuResult<()> {
     let mut dir: Option<String> = None;
     let mut store_path: Option<String> = None;
-    let mut root_pub_path: Option<String> = None;
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut min_bundle_version = 1u64;
     let mut min_store_version = 1u64;
+    let mut min_root_threshold = 1u8;
+    let mut min_signatures = 1u8;
     let mut now_unix_s: Option<u64> = None;
     let mut allow_extra_files = false;
 
@@ -347,7 +481,7 @@ fn cmd_bundle_verify(args: &[String]) -> CuResult<()> {
         match args[i].as_str() {
             "--dir" => dir = Some(next_val(args, &mut i, "--dir")?),
             "--store" => store_path = Some(next_val(args, &mut i, "--store")?),
-            "--root-pub" => root_pub_path = Some(next_val(args, &mut i, "--root-pub")?),
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--min-bundle-version" => {
                 min_bundle_version = parse_u64(
                     &next_val(args, &mut i, "--min-bundle-version")?,
@@ -360,6 +494,18 @@ fn cmd_bundle_verify(args: &[String]) -> CuResult<()> {
                     "min-store-version",
                 )?;
             }
+            "--min-root-threshold" => {
+                min_root_threshold = parse_u8(
+                    &next_val(args, &mut i, "--min-root-threshold")?,
+                    "min-root-threshold",
+                )?;
+            }
+            "--min-signatures" => {
+                min_signatures = parse_u8(
+                    &next_val(args, &mut i, "--min-signatures")?,
+                    "min-signatures",
+                )?;
+            }
             "--now" => now_unix_s = Some(parse_u64(&next_val(args, &mut i, "--now")?, "now")?),
             "--allow-extra-files" => allow_extra_files = true,
             flag => return Err(CuError::from(format!("unknown option '{flag}'"))),
@@ -369,11 +515,14 @@ fn cmd_bundle_verify(args: &[String]) -> CuResult<()> {
 
     let dir = dir.ok_or_else(|| CuError::from("missing --dir"))?;
     let store_path = store_path.ok_or_else(|| CuError::from("missing --store"))?;
-    let root_pub_path = root_pub_path.ok_or_else(|| CuError::from("missing --root-pub"))?;
+    let root_pubs = load_root_pubs(&root_pub_paths)?;
 
-    let root_pub = CuHybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
     let signed_store = CuSignedTrustStore::load_json(Path::new(&store_path))?;
-    let trust_store = signed_store.verify_with_roots(&[root_pub], min_store_version)?;
+    let trust_store = signed_store.verify_with_roots_and_threshold(
+        &root_pubs,
+        min_store_version,
+        min_root_threshold,
+    )?;
 
     let verified = CuVerifiedDeploymentBundle::verify(
         Path::new(&dir),
@@ -381,15 +530,17 @@ fn cmd_bundle_verify(args: &[String]) -> CuResult<()> {
         CuBundleVerifyParams {
             minimum_verification: trust_store.minimum_verification,
             min_bundle_version,
+            min_deployment_signatures: min_signatures,
             now_unix_s,
             allow_extra_files,
             ..CuBundleVerifyParams::default()
         },
     )?;
     println!(
-        "verified bundle_id={} bundle_version={} manifest_sha384={} artifacts={}",
+        "verified bundle_id={} bundle_version={} signers={} manifest_sha384={} artifacts={}",
         verified.manifest().bundle_id,
         verified.manifest().bundle_version,
+        verified.verified_signers().len(),
         verified.manifest_digest(),
         verified.manifest().artifacts.len()
     );
@@ -433,7 +584,7 @@ fn cmd_file_sign(args: &[String]) -> CuResult<()> {
 fn cmd_file_verify(args: &[String]) -> CuResult<()> {
     let mut file_path: Option<String> = None;
     let mut store_path: Option<String> = None;
-    let mut root_pub_path: Option<String> = None;
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut key_id: Option<CuKeyId> = None;
     let mut role = CuKeyRole::Deployment;
     let mut ed_path: Option<String> = None;
@@ -445,7 +596,7 @@ fn cmd_file_verify(args: &[String]) -> CuResult<()> {
         match args[i].as_str() {
             "--file" => file_path = Some(next_val(args, &mut i, "--file")?),
             "--store" => store_path = Some(next_val(args, &mut i, "--store")?),
-            "--root-pub" => root_pub_path = Some(next_val(args, &mut i, "--root-pub")?),
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--key-id" => key_id = Some(CuKeyId::from_hex(&next_val(args, &mut i, "--key-id")?)?),
             "--role" => role = parse_role(&next_val(args, &mut i, "--role")?)?,
             "--ed25519" => ed_path = Some(next_val(args, &mut i, "--ed25519")?),
@@ -458,13 +609,12 @@ fn cmd_file_verify(args: &[String]) -> CuResult<()> {
 
     let file_path = file_path.ok_or_else(|| CuError::from("missing --file"))?;
     let store_path = store_path.ok_or_else(|| CuError::from("missing --store"))?;
-    let root_pub_path = root_pub_path.ok_or_else(|| CuError::from("missing --root-pub"))?;
     let key_id = key_id.ok_or_else(|| CuError::from("missing --key-id"))?;
     let ed_path = ed_path.ok_or_else(|| CuError::from("missing --ed25519"))?;
 
-    let root_pub = CuHybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
+    let root_pubs = load_root_pubs(&root_pub_paths)?;
     let signed_store = CuSignedTrustStore::load_json(Path::new(&store_path))?;
-    let trust_store = signed_store.verify_with_roots(&[root_pub], 1)?;
+    let trust_store = signed_store.verify_with_roots(&root_pubs, 1)?;
     trust_store.enforce_policy(policy)?;
     let trusted = trust_store.lookup_active_key(key_id, role, None)?;
 
@@ -491,7 +641,7 @@ fn cmd_file_verify(args: &[String]) -> CuResult<()> {
 fn cmd_audit_verify(args: &[String]) -> CuResult<()> {
     let mut archive_path: Option<String> = None;
     let mut store_path: Option<String> = None;
-    let mut root_pub_path: Option<String> = None;
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut checkpoints: Vec<String> = Vec::new();
     let mut min_store_version = 1u64;
     let mut now_unix_s: Option<u64> = None;
@@ -501,7 +651,7 @@ fn cmd_audit_verify(args: &[String]) -> CuResult<()> {
         match args[i].as_str() {
             "--archive" => archive_path = Some(next_val(args, &mut i, "--archive")?),
             "--store" => store_path = Some(next_val(args, &mut i, "--store")?),
-            "--root-pub" => root_pub_path = Some(next_val(args, &mut i, "--root-pub")?),
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--checkpoint" => checkpoints.push(next_val(args, &mut i, "--checkpoint")?),
             "--min-store-version" => {
                 min_store_version = parse_u64(
@@ -517,11 +667,10 @@ fn cmd_audit_verify(args: &[String]) -> CuResult<()> {
 
     let archive_path = archive_path.ok_or_else(|| CuError::from("missing --archive"))?;
     let store_path = store_path.ok_or_else(|| CuError::from("missing --store"))?;
-    let root_pub_path = root_pub_path.ok_or_else(|| CuError::from("missing --root-pub"))?;
 
-    let root_pub = CuHybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
+    let root_pubs = load_root_pubs(&root_pub_paths)?;
     let signed_store = CuSignedTrustStore::load_json(Path::new(&store_path))?;
-    let trust_store = signed_store.verify_with_roots(&[root_pub], min_store_version)?;
+    let trust_store = signed_store.verify_with_roots(&root_pubs, min_store_version)?;
 
     let archive = CuLogArchive::load_json(Path::new(&archive_path))?;
     let mut loaded_checkpoints = Vec::with_capacity(checkpoints.len());
@@ -558,6 +707,21 @@ fn next_val(args: &[String], index: &mut usize, label: &str) -> CuResult<String>
 fn parse_u64(raw: &str, name: &str) -> CuResult<u64> {
     raw.parse::<u64>()
         .map_err(|_| CuError::from(format!("invalid integer for {name}: '{raw}'")))
+}
+
+fn parse_u8(raw: &str, name: &str) -> CuResult<u8> {
+    raw.parse::<u8>()
+        .map_err(|_| CuError::from(format!("invalid threshold for {name}: '{raw}'")))
+}
+
+fn load_root_pubs(paths: &[String]) -> CuResult<Vec<CuHybridVerifyingKey>> {
+    if paths.is_empty() {
+        return Err(CuError::from("missing --root-pub"));
+    }
+    paths
+        .iter()
+        .map(|p| CuHybridVerifyingKey::load_json(Path::new(p)))
+        .collect()
 }
 
 fn parse_policy(raw: &str) -> CuResult<CuVerificationPolicy> {

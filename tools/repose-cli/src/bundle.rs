@@ -19,6 +19,7 @@ use crate::crypto::TrustStore;
 use crate::crypto::TrustedKey;
 use crate::crypto::VerificationPolicy;
 use crate::crypto::VerifyBundleOptions;
+use crate::crypto::cosign_deployment_directory;
 use crate::crypto::decode_ed25519_signature_file;
 use crate::crypto::decode_ml_dsa_65_signature_file;
 use crate::crypto::read_bounded_regular_file;
@@ -45,15 +46,17 @@ Usage: repose bundle <subcommand> [options]
 Subcommands:
   init    Initialize .repose/keys/, trust/, and a signed deployment/ bundle for a project
   sign    Seal and hybrid-sign a deployment/ bundle (defaults to ./deployment)
+  cosign  Append a co-signature to deployment/manifest.sigs.json (optional M-of-N quorum)
   verify  Verify a signed deployment/ bundle (defaults to ./deployment + ./trust/)";
 
 const TRUST_USAGE: &str = "\
 Usage: repose trust <subcommand> [options]
 
 Subcommands:
-  init    Create and root-sign a new trust store
-  rotate  Rotate or revoke a key in a signed trust store
-  verify  Verify a signed trust store against a pinned root public key";
+  init    Create and root-sign a new trust store (optional --root-threshold / --deployment-threshold)
+  cosign  Append an offline root co-signature to a signed trust store (optional M-of-N quorum)
+  rotate  Rotate/revoke keys or update quorum thresholds in a signed trust store
+  verify  Verify a signed trust store against pinned root public key(s)";
 
 const VERIFY_USAGE: &str = "\
 Usage: repose verify <target> [options]
@@ -171,6 +174,7 @@ pub fn init_project_bundle(
         verified_store,
         &VerifyBundleOptions {
             min_bundle_version: 1,
+            min_deployment_signatures: 1,
             now_unix_s: None,
             allow_extra_files: false,
             max_artifact_bytes: DEFAULT_MAX_ARTIFACT_BYTES,
@@ -223,6 +227,7 @@ pub fn run_bundle(args: &[String]) -> io::Result<()> {
         }
         Some("init") => cmd_bundle_init(&args[1..]),
         Some("sign") => cmd_bundle_sign(&args[1..]),
+        Some("cosign") => cmd_bundle_cosign(&args[1..]),
         Some("verify") => cmd_bundle_verify(&args[1..]),
         Some(other) => Err(err(format!(
             "unknown bundle subcommand '{other}'\n\n{BUNDLE_USAGE}"
@@ -237,6 +242,7 @@ pub fn run_trust(args: &[String]) -> io::Result<()> {
             Ok(())
         }
         Some("init") => cmd_trust_init(&args[1..]),
+        Some("cosign") => cmd_trust_cosign(&args[1..]),
         Some("rotate") => cmd_trust_rotate(&args[1..]),
         Some("verify") => cmd_trust_verify(&args[1..]),
         Some(other) => Err(err(format!(
@@ -426,20 +432,51 @@ fn cmd_bundle_sign(args: &[String]) -> io::Result<()> {
     Ok(())
 }
 
+fn cmd_bundle_cosign(args: &[String]) -> io::Result<()> {
+    if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help")) {
+        println!(
+            "Usage: repose bundle cosign [--dir <deployment>] --key <cosigner.key.json>\n\n\
+             Appends a distinct deployment co-signature over manifest.json into manifest.sigs.json."
+        );
+        return Ok(());
+    }
+    let mut dir = String::from(DEFAULT_BUNDLE_DIR);
+    let mut key_path: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dir" => dir = next_val(args, &mut i, "--dir")?,
+            "--key" => key_path = Some(next_val(args, &mut i, "--key")?),
+            flag => return Err(err(format!("unknown option '{flag}'"))),
+        }
+        i += 1;
+    }
+    let key_path = key_path.ok_or_else(|| err("missing --key"))?;
+    let key = HybridSigningKey::load_json(Path::new(&key_path))?;
+    let total = cosign_deployment_directory(Path::new(&dir), &key)?;
+    println!(
+        "cosigned dir={dir} signer={} total_sigs={total}",
+        key.key_id()
+    );
+    Ok(())
+}
+
 fn cmd_bundle_verify(args: &[String]) -> io::Result<()> {
     if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help")) {
         println!(
             "Usage: repose bundle verify [--dir <deployment>] [--store <trust/trust-store.signed.json>] \
-             [--root-pub <trust/root.pub.json>] [--min-bundle-version <n>] [--min-store-version <n>] \
-             [--now <unix_s>] [--allow-extra-files]"
+             [--root-pub <trust/root.pub.json>]... [--min-bundle-version <n>] [--min-store-version <n>] \
+             [--min-signatures <m>] [--min-root-threshold <m>] [--now <unix_s>] [--allow-extra-files]"
         );
         return Ok(());
     }
     let mut dir = String::from(DEFAULT_BUNDLE_DIR);
     let mut store_path = String::from(DEFAULT_TRUST_STORE);
-    let mut root_pub_path = String::from(DEFAULT_ROOT_PUB);
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut min_bundle_version = 1u64;
     let mut min_store_version = 1u64;
+    let mut min_signatures = 1u8;
+    let mut min_root_threshold = 1u8;
     let mut now_unix_s: Option<u64> = None;
     let mut allow_extra_files = false;
 
@@ -448,7 +485,7 @@ fn cmd_bundle_verify(args: &[String]) -> io::Result<()> {
         match args[i].as_str() {
             "--dir" => dir = next_val(args, &mut i, "--dir")?,
             "--store" => store_path = next_val(args, &mut i, "--store")?,
-            "--root-pub" => root_pub_path = next_val(args, &mut i, "--root-pub")?,
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--min-bundle-version" => {
                 min_bundle_version = parse_u64(
                     &next_val(args, &mut i, "--min-bundle-version")?,
@@ -461,6 +498,18 @@ fn cmd_bundle_verify(args: &[String]) -> io::Result<()> {
                     "min-store-version",
                 )?;
             }
+            "--min-signatures" => {
+                min_signatures = parse_u8(
+                    &next_val(args, &mut i, "--min-signatures")?,
+                    "min-signatures",
+                )?;
+            }
+            "--min-root-threshold" => {
+                min_root_threshold = parse_u8(
+                    &next_val(args, &mut i, "--min-root-threshold")?,
+                    "min-root-threshold",
+                )?;
+            }
             "--now" => now_unix_s = Some(parse_u64(&next_val(args, &mut i, "--now")?, "now")?),
             "--allow-extra-files" => allow_extra_files = true,
             flag => return Err(err(format!("unknown option '{flag}'"))),
@@ -468,24 +517,30 @@ fn cmd_bundle_verify(args: &[String]) -> io::Result<()> {
         i += 1;
     }
 
-    let root_pub = HybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
+    let root_pubs = load_root_pubs_or_default(&root_pub_paths)?;
     let signed_store = SignedTrustStore::load_json(Path::new(&store_path))?;
-    let trust_store = signed_store.verify_with_roots(&[root_pub], min_store_version)?;
+    let trust_store = signed_store.verify_with_roots_and_threshold(
+        &root_pubs,
+        min_store_version,
+        min_root_threshold,
+    )?;
 
-    let (manifest, digest) = verify_deployment_directory(
+    let (manifest, digest, signers) = verify_deployment_directory(
         Path::new(&dir),
         trust_store,
         &VerifyBundleOptions {
             min_bundle_version,
+            min_deployment_signatures: min_signatures,
             now_unix_s,
             allow_extra_files,
             max_artifact_bytes: DEFAULT_MAX_ARTIFACT_BYTES,
         },
     )?;
     println!(
-        "verified bundle_id={} bundle_version={} manifest_sha384={} artifacts={}",
+        "verified bundle_id={} bundle_version={} signers={} manifest_sha384={} artifacts={}",
         manifest.bundle_id,
         manifest.bundle_version,
+        signers,
         digest,
         manifest.artifacts.len()
     );
@@ -493,10 +548,22 @@ fn cmd_bundle_verify(args: &[String]) -> io::Result<()> {
 }
 
 fn cmd_trust_init(args: &[String]) -> io::Result<()> {
+    if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help")) {
+        println!(
+            "Usage: repose trust init --root-key <root1.key.json> [--root-cosign-key <root2.key.json>]... \
+             [--root-label <label>] [--min-policy <hybrid_required|ed25519|hash_only>] \
+             [--min-bundle-version <n>] [--root-threshold <m>] [--deployment-threshold <m>] \
+             [--add-key <pub.json> <role> <label>]... [--out <trust/trust-store.signed.json>]"
+        );
+        return Ok(());
+    }
     let mut root_key_path: Option<String> = None;
+    let mut root_cosign_paths: Vec<String> = Vec::new();
     let mut root_label = String::from("offline-root");
     let mut min_policy = VerificationPolicy::HybridRequired;
     let mut min_bundle_version = 1u64;
+    let mut root_threshold = 1u8;
+    let mut deployment_threshold = 1u8;
     let mut out_path = String::from(DEFAULT_TRUST_STORE);
     let mut additions: Vec<(String, KeyRole, String)> = Vec::new();
 
@@ -504,12 +571,27 @@ fn cmd_trust_init(args: &[String]) -> io::Result<()> {
     while i < args.len() {
         match args[i].as_str() {
             "--root-key" => root_key_path = Some(next_val(args, &mut i, "--root-key")?),
+            "--root-cosign-key" => {
+                root_cosign_paths.push(next_val(args, &mut i, "--root-cosign-key")?);
+            }
             "--root-label" => root_label = next_val(args, &mut i, "--root-label")?,
             "--min-policy" => min_policy = parse_policy(&next_val(args, &mut i, "--min-policy")?)?,
             "--min-bundle-version" => {
                 min_bundle_version = parse_u64(
                     &next_val(args, &mut i, "--min-bundle-version")?,
                     "min-bundle-version",
+                )?;
+            }
+            "--root-threshold" => {
+                root_threshold = parse_u8(
+                    &next_val(args, &mut i, "--root-threshold")?,
+                    "root-threshold",
+                )?;
+            }
+            "--deployment-threshold" => {
+                deployment_threshold = parse_u8(
+                    &next_val(args, &mut i, "--deployment-threshold")?,
+                    "deployment-threshold",
                 )?;
             }
             "--add-key" => {
@@ -543,26 +625,82 @@ fn cmd_trust_init(args: &[String]) -> io::Result<()> {
             not_after_unix_s: None,
         })?;
     }
-    let signed = store.sign_with_root(&root_sk)?;
+    store.set_root_threshold(root_threshold)?;
+    store.set_deployment_threshold(deployment_threshold)?;
+
+    let mut signed = store.sign_with_root(&root_sk)?;
+    for cosign_path in root_cosign_paths {
+        let sk = HybridSigningKey::load_json(Path::new(&cosign_path))?;
+        signed.cosign_with_root(&sk)?;
+    }
     signed.save_json(Path::new(&out_path))?;
     println!(
-        "store_version={} keys={}",
+        "store_version={} root_threshold={} deployment_threshold={} root_sigs={} keys={}",
         signed.store.store_version,
+        signed.store.root_threshold,
+        signed.store.deployment_threshold,
+        1 + signed.additional_root_signatures.len(),
         signed.store.keys.len()
     );
     Ok(())
 }
 
-fn cmd_trust_rotate(args: &[String]) -> io::Result<()> {
+fn cmd_trust_cosign(args: &[String]) -> io::Result<()> {
+    if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help")) {
+        println!(
+            "Usage: repose trust cosign [--store <trust/trust-store.signed.json>] --root-key <root2.key.json> [--out <path>]"
+        );
+        return Ok(());
+    }
     let mut store_path = String::from(DEFAULT_TRUST_STORE);
     let mut root_key_path: Option<String> = None;
-    let mut root_pub_path = String::from(DEFAULT_ROOT_PUB);
+    let mut out_path: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--store" => store_path = next_val(args, &mut i, "--store")?,
+            "--root-key" => root_key_path = Some(next_val(args, &mut i, "--root-key")?),
+            "--out" => out_path = Some(next_val(args, &mut i, "--out")?),
+            flag => return Err(err(format!("unknown option '{flag}'"))),
+        }
+        i += 1;
+    }
+    let root_key_path = root_key_path.ok_or_else(|| err("missing --root-key"))?;
+    let out_path = out_path.unwrap_or_else(|| store_path.clone());
+
+    let mut signed = SignedTrustStore::load_json(Path::new(&store_path))?;
+    let root_sk = HybridSigningKey::load_json(Path::new(&root_key_path))?;
+    let total = signed.cosign_with_root(&root_sk)?;
+    signed.save_json(Path::new(&out_path))?;
+    println!(
+        "cosigned store_version={} root_sigs={total}/{}",
+        signed.store.store_version, signed.store.root_threshold
+    );
+    Ok(())
+}
+
+fn cmd_trust_rotate(args: &[String]) -> io::Result<()> {
+    if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help")) {
+        println!(
+            "Usage: repose trust rotate [--store <trust/trust-store.signed.json>] --root-key <root1.key.json> \
+             [--root-cosign-key <root2.key.json>]... [--root-pub <trust/root.pub.json>]... \
+             [--add-key <pub.json> --role <role> --label <label> [--generation <n>]] \
+             [--revoke <key_id> [--reason <text>]] [--root-threshold <m>] [--deployment-threshold <m>] [--out <path>]"
+        );
+        return Ok(());
+    }
+    let mut store_path = String::from(DEFAULT_TRUST_STORE);
+    let mut root_key_path: Option<String> = None;
+    let mut root_cosign_paths: Vec<String> = Vec::new();
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut add_key_path: Option<String> = None;
     let mut role: Option<KeyRole> = None;
     let mut label: Option<String> = None;
     let mut generation = 2u64;
     let mut revoke_id: Option<KeyId> = None;
     let mut revoke_reason: Option<String> = None;
+    let mut root_threshold: Option<u8> = None;
+    let mut deployment_threshold: Option<u8> = None;
     let mut out_path: Option<String> = None;
 
     let mut i = 0;
@@ -570,7 +708,10 @@ fn cmd_trust_rotate(args: &[String]) -> io::Result<()> {
         match args[i].as_str() {
             "--store" => store_path = next_val(args, &mut i, "--store")?,
             "--root-key" => root_key_path = Some(next_val(args, &mut i, "--root-key")?),
-            "--root-pub" => root_pub_path = next_val(args, &mut i, "--root-pub")?,
+            "--root-cosign-key" => {
+                root_cosign_paths.push(next_val(args, &mut i, "--root-cosign-key")?);
+            }
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--add-key" => add_key_path = Some(next_val(args, &mut i, "--add-key")?),
             "--role" => role = Some(parse_role(&next_val(args, &mut i, "--role")?)?),
             "--label" => label = Some(next_val(args, &mut i, "--label")?),
@@ -579,6 +720,18 @@ fn cmd_trust_rotate(args: &[String]) -> io::Result<()> {
             }
             "--revoke" => revoke_id = Some(KeyId::from_hex(&next_val(args, &mut i, "--revoke")?)?),
             "--reason" => revoke_reason = Some(next_val(args, &mut i, "--reason")?),
+            "--root-threshold" => {
+                root_threshold = Some(parse_u8(
+                    &next_val(args, &mut i, "--root-threshold")?,
+                    "root-threshold",
+                )?);
+            }
+            "--deployment-threshold" => {
+                deployment_threshold = Some(parse_u8(
+                    &next_val(args, &mut i, "--deployment-threshold")?,
+                    "deployment-threshold",
+                )?);
+            }
             "--out" => out_path = Some(next_val(args, &mut i, "--out")?),
             flag => return Err(err(format!("unknown option '{flag}'"))),
         }
@@ -587,10 +740,10 @@ fn cmd_trust_rotate(args: &[String]) -> io::Result<()> {
 
     let root_key_path = root_key_path.ok_or_else(|| err("missing --root-key"))?;
     let out_path = out_path.unwrap_or_else(|| store_path.clone());
+    let root_pubs = load_root_pubs_or_default(&root_pub_paths)?;
 
-    let root_pub = HybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
     let signed_in = SignedTrustStore::load_json(Path::new(&store_path))?;
-    let mut store = signed_in.verify_with_roots(&[root_pub], 1)?.clone();
+    let mut store = signed_in.verify_with_roots(&root_pubs, 1)?.clone();
 
     if let Some(add_pub) = add_key_path {
         let vk = HybridVerifyingKey::load_json(Path::new(&add_pub))?;
@@ -611,16 +764,37 @@ fn cmd_trust_rotate(args: &[String]) -> io::Result<()> {
     } else if let Some(old_id) = revoke_id {
         let reason = revoke_reason.unwrap_or_else(|| "revoked by operator".to_string());
         store.revoke_key(old_id, reason)?;
+    } else if root_threshold.is_none() && deployment_threshold.is_none() {
+        return Err(err(
+            "provide --add-key, --revoke, --root-threshold, or --deployment-threshold",
+        ));
     } else {
-        return Err(err("provide --add-key and/or --revoke"));
+        store.store_version = store
+            .store_version
+            .checked_add(1)
+            .ok_or_else(|| err("trust store version overflow"))?;
+    }
+
+    if let Some(t) = root_threshold {
+        store.set_root_threshold(t)?;
+    }
+    if let Some(t) = deployment_threshold {
+        store.set_deployment_threshold(t)?;
     }
 
     let root_sk = HybridSigningKey::load_json(Path::new(&root_key_path))?;
-    let signed_out = store.sign_with_root(&root_sk)?;
+    let mut signed_out = store.sign_with_root(&root_sk)?;
+    for cosign_path in root_cosign_paths {
+        let sk = HybridSigningKey::load_json(Path::new(&cosign_path))?;
+        signed_out.cosign_with_root(&sk)?;
+    }
     signed_out.save_json(Path::new(&out_path))?;
     println!(
-        "store_version={} keys={} revoked={}",
+        "store_version={} root_threshold={} deployment_threshold={} root_sigs={} keys={} revoked={}",
         signed_out.store.store_version,
+        signed_out.store.root_threshold,
+        signed_out.store.deployment_threshold,
+        1 + signed_out.additional_root_signatures.len(),
         signed_out.store.keys.len(),
         signed_out.store.revoked.len()
     );
@@ -628,28 +802,45 @@ fn cmd_trust_rotate(args: &[String]) -> io::Result<()> {
 }
 
 fn cmd_trust_verify(args: &[String]) -> io::Result<()> {
+    if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help")) {
+        println!(
+            "Usage: repose trust verify [--store <trust/trust-store.signed.json>] \
+             [--root-pub <trust/root.pub.json>]... [--min-version <n>] [--min-root-threshold <m>]"
+        );
+        return Ok(());
+    }
     let mut store_path = String::from(DEFAULT_TRUST_STORE);
-    let mut root_pub_path = String::from(DEFAULT_ROOT_PUB);
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut min_version = 1u64;
+    let mut min_root_threshold = 1u8;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--store" => store_path = next_val(args, &mut i, "--store")?,
-            "--root-pub" => root_pub_path = next_val(args, &mut i, "--root-pub")?,
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--min-version" => {
                 min_version = parse_u64(&next_val(args, &mut i, "--min-version")?, "min-version")?;
+            }
+            "--min-root-threshold" => {
+                min_root_threshold = parse_u8(
+                    &next_val(args, &mut i, "--min-root-threshold")?,
+                    "min-root-threshold",
+                )?;
             }
             flag => return Err(err(format!("unknown option '{flag}'"))),
         }
         i += 1;
     }
-    let root_pub = HybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
+    let root_pubs = load_root_pubs_or_default(&root_pub_paths)?;
     let signed = SignedTrustStore::load_json(Path::new(&store_path))?;
-    let store = signed.verify_with_roots(&[root_pub], min_version)?;
+    let store =
+        signed.verify_with_roots_and_threshold(&root_pubs, min_version, min_root_threshold)?;
     println!(
-        "verified store_version={} min_bundle_version={} keys={} revoked={}",
+        "verified store_version={} min_bundle_version={} root_threshold={} deployment_threshold={} keys={} revoked={}",
         store.store_version,
         store.min_bundle_version,
+        store.root_threshold,
+        store.deployment_threshold,
         store.keys.len(),
         store.revoked.len()
     );
@@ -659,7 +850,7 @@ fn cmd_trust_verify(args: &[String]) -> io::Result<()> {
 fn cmd_verify_file(args: &[String]) -> io::Result<()> {
     let mut file_path: Option<String> = None;
     let mut store_path = String::from(DEFAULT_TRUST_STORE);
-    let mut root_pub_path = String::from(DEFAULT_ROOT_PUB);
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut key_id: Option<KeyId> = None;
     let mut role = KeyRole::Deployment;
     let mut ed_path: Option<String> = None;
@@ -671,7 +862,7 @@ fn cmd_verify_file(args: &[String]) -> io::Result<()> {
         match args[i].as_str() {
             "--file" => file_path = Some(next_val(args, &mut i, "--file")?),
             "--store" => store_path = next_val(args, &mut i, "--store")?,
-            "--root-pub" => root_pub_path = next_val(args, &mut i, "--root-pub")?,
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--key-id" => key_id = Some(KeyId::from_hex(&next_val(args, &mut i, "--key-id")?)?),
             "--role" => role = parse_role(&next_val(args, &mut i, "--role")?)?,
             "--ed25519" => ed_path = Some(next_val(args, &mut i, "--ed25519")?),
@@ -686,9 +877,9 @@ fn cmd_verify_file(args: &[String]) -> io::Result<()> {
     let key_id = key_id.ok_or_else(|| err("missing --key-id"))?;
     let ed_path = ed_path.ok_or_else(|| err("missing --ed25519"))?;
 
-    let root_pub = HybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
+    let root_pubs = load_root_pubs_or_default(&root_pub_paths)?;
     let signed_store = SignedTrustStore::load_json(Path::new(&store_path))?;
-    let trust_store = signed_store.verify_with_roots(&[root_pub], 1)?;
+    let trust_store = signed_store.verify_with_roots(&root_pubs, 1)?;
     trust_store.enforce_policy(policy)?;
     let trusted = trust_store.lookup_active_key(key_id, role, None)?;
 
@@ -716,7 +907,7 @@ fn cmd_verify_file(args: &[String]) -> io::Result<()> {
 fn cmd_verify_audit(args: &[String]) -> io::Result<()> {
     let mut archive_path: Option<String> = None;
     let mut store_path = String::from(DEFAULT_TRUST_STORE);
-    let mut root_pub_path = String::from(DEFAULT_ROOT_PUB);
+    let mut root_pub_paths: Vec<String> = Vec::new();
     let mut checkpoints: Vec<String> = Vec::new();
     let mut min_store_version = 1u64;
     let mut now_unix_s: Option<u64> = None;
@@ -726,7 +917,7 @@ fn cmd_verify_audit(args: &[String]) -> io::Result<()> {
         match args[i].as_str() {
             "--archive" => archive_path = Some(next_val(args, &mut i, "--archive")?),
             "--store" => store_path = next_val(args, &mut i, "--store")?,
-            "--root-pub" => root_pub_path = next_val(args, &mut i, "--root-pub")?,
+            "--root-pub" => root_pub_paths.push(next_val(args, &mut i, "--root-pub")?),
             "--checkpoint" => checkpoints.push(next_val(args, &mut i, "--checkpoint")?),
             "--min-store-version" => {
                 min_store_version = parse_u64(
@@ -741,9 +932,9 @@ fn cmd_verify_audit(args: &[String]) -> io::Result<()> {
     }
 
     let archive_path = archive_path.ok_or_else(|| err("missing --archive"))?;
-    let root_pub = HybridVerifyingKey::load_json(Path::new(&root_pub_path))?;
+    let root_pubs = load_root_pubs_or_default(&root_pub_paths)?;
     let signed_store = SignedTrustStore::load_json(Path::new(&store_path))?;
-    let trust_store = signed_store.verify_with_roots(&[root_pub], min_store_version)?;
+    let trust_store = signed_store.verify_with_roots(&root_pubs, min_store_version)?;
 
     let archive_bytes = read_bounded_regular_file(Path::new(&archive_path), 64 * 1024 * 1024)?;
     let archive: LogArchive = serde_json::from_slice(&archive_bytes)
@@ -911,6 +1102,23 @@ fn next_val(args: &[String], index: &mut usize, label: &str) -> io::Result<Strin
 fn parse_u64(raw: &str, name: &str) -> io::Result<u64> {
     raw.parse::<u64>()
         .map_err(|_| err(format!("invalid integer for {name}: '{raw}'")))
+}
+
+fn parse_u8(raw: &str, name: &str) -> io::Result<u8> {
+    raw.parse::<u8>()
+        .map_err(|_| err(format!("invalid threshold for {name}: '{raw}'")))
+}
+
+fn load_root_pubs_or_default(paths: &[String]) -> io::Result<Vec<HybridVerifyingKey>> {
+    if paths.is_empty() {
+        return Ok(vec![HybridVerifyingKey::load_json(Path::new(
+            DEFAULT_ROOT_PUB,
+        ))?]);
+    }
+    paths
+        .iter()
+        .map(|p| HybridVerifyingKey::load_json(Path::new(p)))
+        .collect()
 }
 
 fn parse_policy(raw: &str) -> io::Result<VerificationPolicy> {

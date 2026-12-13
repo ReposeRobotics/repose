@@ -40,8 +40,29 @@ that authorizes role-separated keys:
 | `audit` | Signs Copper log segments, checkpoints, keyframes, incident reports, scorecards |
 | `release` | Signs `CuReleaseManifest` software release provenance |
 
-The trust store enforces `minimum_verification` (anti-downgrade) and
-`min_bundle_version` (anti-rollback, combined with `CuRollbackState`).
+The trust store enforces `minimum_verification` (anti-downgrade),
+`min_bundle_version` (anti-rollback, combined with `CuRollbackState`), and
+optional M-of-N quorum thresholds (`root_threshold` and `deployment_threshold`,
+both defaulting to `1` so single-signer workflows remain the default).
+
+## Optional M-of-N Quorum (Opt-In)
+
+Teams can require multiple distinct keys to authorize trust-store updates and/or
+deployment bundles without changing the `1`-of-`1` default:
+
+- **Trust store quorum:** Set `CuTrustStore::set_root_threshold(m)` /
+  `set_deployment_threshold(m)` (or `--root-threshold` / `--deployment-threshold`),
+  co-sign with `CuSignedTrustStore::cosign_with_root` (or `repose trust cosign` /
+  `repose-crypto trust-cosign`), and verify with
+  `verify_with_roots_and_threshold(&pinned_roots, min_version, min_root_threshold)`.
+- **Deployment bundle quorum:** Primary signer seals `deployment/manifest.json`;
+  additional authorized `Deployment` keys append co-signatures to
+  `deployment/manifest.sigs.json` (`CuManifestCosignatures`) via
+  `cosign_deployment_bundle` (or `repose bundle cosign` / `repose-crypto bundle-cosign`).
+  `CuVerifiedDeploymentBundle::verify` enforces
+  `max(trust_store.deployment_threshold, params.min_deployment_signatures)` distinct,
+  active `Deployment` signers and exposes `verified_signers()`. Re-sealing clears
+  any stale `manifest.sigs.json`.
 
 ## Signed Robot Deployment Bundle
 
@@ -50,6 +71,7 @@ deployment/
 ├── manifest.json
 ├── manifest.ed25519
 ├── manifest.ml-dsa-65
+├── manifest.sigs.json       # optional: only written when co-signed for M-of-N quorum
 ├── copperconfig.ron
 ├── robot.urdf
 ├── robot.srdf
@@ -118,6 +140,8 @@ repose bundle sign --from-project . --bump    # syncs updated assets, bumps vers
 repose bundle init --robot igus_rebel         # initializes trust/ + deployment/ in an existing project
 repose keygen --out-key deploy2.key.json --out-pub deploy2.pub.json
 repose trust rotate --root-key .repose/keys/root.key.json --add-key deploy2.pub.json --role deployment --label deploy-v2 --generation 2 --revoke <old-key-id>
+repose trust cosign --store trust/trust-store.signed.json --root-key root2.key.json
+repose bundle cosign --dir deployment --key safety-reviewer.key.json
 repose verify audit --archive archive.json --checkpoint cp1.json
 ```
 

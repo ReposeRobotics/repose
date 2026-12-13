@@ -83,12 +83,23 @@ may be breaking.
     `CuSignedEnvelope<T>`.
   - **Offline CLI (`repose-crypto` binary) & `repose` CLI (`tools/repose-cli`):**
     folded post-quantum keygen, trust-store init/rotation/revocation/verification,
-    signed `deployment/` bundle init/sign/verify, detached file sign/verify, and
-    audit archive verification directly into `repose` (`repose new` now creates a
-    root-signed `trust/` store, gitignored `.repose/keys/`, and hybrid-signed
-    `deployment/` bundle by default; pass `--no-bundle` to skip; `repose bundle
-    verify` and `repose bundle sign --from-project . --bump` work with zero-flag
-    project defaults), wire-compatible with `repose-crypto`.
+    signed `deployment/` bundle init/sign/cosign/verify, detached file
+    sign/verify, and audit archive verification directly into `repose` (`repose
+    new` now creates a root-signed `trust/` store, gitignored `.repose/keys/`,
+    and hybrid-signed `deployment/` bundle by default; pass `--no-bundle` to
+    skip; `repose bundle verify` and `repose bundle sign --from-project .
+    --bump` work with zero-flag project defaults), wire-compatible with
+    `repose-crypto`.
+  - **Optional M-of-N quorum signatures (opt-in, default `1`-of-`1`):**
+    `CuTrustStore::root_threshold` and `deployment_threshold` (both default `1`),
+    `CuSignedTrustStore::additional_root_signatures` / `cosign_with_root` /
+    `verify_with_roots_and_threshold`, `CuManifestCosignatures`
+    (`deployment/manifest.sigs.json`, omitted unless co-signed),
+    `cosign_deployment_bundle`, `CuBundleVerifyParams::min_deployment_signatures`,
+    `CuVerifiedDeploymentBundle::verified_signers()`, and matching `trust cosign`
+    / `bundle cosign` / `--root-threshold` / `--deployment-threshold` / repeated
+    `--root-pub` / `--min-root-threshold` / `--min-signatures` flags across both
+    `repose` and `repose-crypto` CLIs.
 - `repose-policy-rl`: backed by `repose-crypto` (removing duplicated crypto
   code) and extended with `from_params_with_trust_store` and
   `from_verified_bundle` constructors on `CuPolicyTask` and `CuChunkPolicyTask`

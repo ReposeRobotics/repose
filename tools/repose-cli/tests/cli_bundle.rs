@@ -202,3 +202,245 @@ fn bundle_init_sign_verify_rotate_and_tamper_detection_work_with_defaults() {
         ],
     );
 }
+
+#[test]
+fn m_of_n_quorum_cli_workflow_is_opt_in_and_enforced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+
+    // Generate 3 root keys and 3 deployment keys.
+    for name in ["r1", "r2", "r3", "d1", "d2", "d3"] {
+        run_repose(
+            root,
+            &[
+                "keygen",
+                "--out-key",
+                &format!("{name}.key.json"),
+                "--out-pub",
+                &format!("{name}.pub.json"),
+            ],
+        );
+    }
+
+    // Initialize a 2-of-3 trust store with only r1 signing first (distributed offline workflow).
+    run_repose(
+        root,
+        &[
+            "trust",
+            "init",
+            "--root-key",
+            "r1.key.json",
+            "--root-label",
+            "root-1",
+            "--root-threshold",
+            "2",
+            "--deployment-threshold",
+            "2",
+            "--add-key",
+            "r2.pub.json",
+            "root",
+            "root-2",
+            "--add-key",
+            "r3.pub.json",
+            "root",
+            "root-3",
+            "--add-key",
+            "d1.pub.json",
+            "deployment",
+            "ci-signer",
+            "--add-key",
+            "d2.pub.json",
+            "deployment",
+            "safety-reviewer",
+            "--add-key",
+            "d3.pub.json",
+            "deployment",
+            "backup-reviewer",
+            "--out",
+            "trust-store.signed.json",
+        ],
+    );
+
+    // 1-of-3 root signature fails verification.
+    run_repose_expect_fail(
+        root,
+        &[
+            "trust",
+            "verify",
+            "--store",
+            "trust-store.signed.json",
+            "--root-pub",
+            "r1.pub.json",
+            "--root-pub",
+            "r2.pub.json",
+            "--root-pub",
+            "r3.pub.json",
+        ],
+    );
+
+    // Offline root holder #2 co-signs the trust store -> 2-of-3 passes!
+    run_repose(
+        root,
+        &[
+            "trust",
+            "cosign",
+            "--store",
+            "trust-store.signed.json",
+            "--root-key",
+            "r2.key.json",
+        ],
+    );
+    let tv = run_repose(
+        root,
+        &[
+            "trust",
+            "verify",
+            "--store",
+            "trust-store.signed.json",
+            "--root-pub",
+            "r1.pub.json",
+            "--root-pub",
+            "r2.pub.json",
+            "--root-pub",
+            "r3.pub.json",
+            "--min-root-threshold",
+            "2",
+        ],
+    );
+    assert!(tv.contains("root_threshold=2 deployment_threshold=2"));
+
+    // Create a deployment bundle signed by d1 alone -> fails 2-of-3 deployment quorum.
+    let bundle_dir = root.join("deployment");
+    fs::create_dir_all(&bundle_dir).unwrap();
+    fs::write(bundle_dir.join("copperconfig.ron"), "(tasks: [], cnx: [])").unwrap();
+    run_repose(
+        root,
+        &[
+            "bundle",
+            "sign",
+            "--dir",
+            "deployment",
+            "--key",
+            "d1.key.json",
+            "--bundle-id",
+            "quorum-cell",
+            "--bundle-version",
+            "1",
+            "--robot",
+            "igus_rebel",
+        ],
+    );
+    run_repose_expect_fail(
+        root,
+        &[
+            "bundle",
+            "verify",
+            "--dir",
+            "deployment",
+            "--store",
+            "trust-store.signed.json",
+            "--root-pub",
+            "r1.pub.json",
+            "--root-pub",
+            "r2.pub.json",
+            "--root-pub",
+            "r3.pub.json",
+        ],
+    );
+
+    // Duplicate co-sign by d1 is rejected.
+    run_repose_expect_fail(
+        root,
+        &[
+            "bundle",
+            "cosign",
+            "--dir",
+            "deployment",
+            "--key",
+            "d1.key.json",
+        ],
+    );
+
+    // Safety reviewer d2 co-signs -> 2-of-3 bundle verification passes!
+    run_repose(
+        root,
+        &[
+            "bundle",
+            "cosign",
+            "--dir",
+            "deployment",
+            "--key",
+            "d2.key.json",
+        ],
+    );
+    let bv = run_repose(
+        root,
+        &[
+            "bundle",
+            "verify",
+            "--dir",
+            "deployment",
+            "--store",
+            "trust-store.signed.json",
+            "--root-pub",
+            "r1.pub.json",
+            "--root-pub",
+            "r2.pub.json",
+            "--root-pub",
+            "r3.pub.json",
+        ],
+    );
+    assert!(bv.contains("signers=2"));
+
+    // Requiring 3 signatures fails until d3 also co-signs.
+    run_repose_expect_fail(
+        root,
+        &[
+            "bundle",
+            "verify",
+            "--dir",
+            "deployment",
+            "--store",
+            "trust-store.signed.json",
+            "--root-pub",
+            "r1.pub.json",
+            "--root-pub",
+            "r2.pub.json",
+            "--root-pub",
+            "r3.pub.json",
+            "--min-signatures",
+            "3",
+        ],
+    );
+    run_repose(
+        root,
+        &[
+            "bundle",
+            "cosign",
+            "--dir",
+            "deployment",
+            "--key",
+            "d3.key.json",
+        ],
+    );
+    let bv3 = run_repose(
+        root,
+        &[
+            "bundle",
+            "verify",
+            "--dir",
+            "deployment",
+            "--store",
+            "trust-store.signed.json",
+            "--root-pub",
+            "r1.pub.json",
+            "--root-pub",
+            "r2.pub.json",
+            "--root-pub",
+            "r3.pub.json",
+            "--min-signatures",
+            "3",
+        ],
+    );
+    assert!(bv3.contains("signers=3"));
+}

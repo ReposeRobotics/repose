@@ -1,0 +1,58 @@
+name: Released dependency monitoring
+
+on:
+  schedule:
+    - cron: '37 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [master, v0.11]
+    paths:
+      - '.github/scripts/monitor_releases.py'
+      - '.github/workflows/release-monitor.yml'
+      - 'compliance/cra/**'
+  pull_request:
+    paths:
+      - '.github/scripts/*monitor_releases.py'
+      - '.github/workflows/release-monitor.yml'
+      - 'compliance/cra/**'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts -p test_monitor_releases.py
+
+  scan:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      attestations: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Audit released lockfiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/monitor_releases.py
+      - name: Track findings in code scanning
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          sarif_file: target/releases.sarif
+          category: repose-release-monitor
+      - name: Signal vulnerable dependencies after alert upload
+        run: jq -e 'all(.runs[].results[]; .level != "error")' target/releases.sarif > /dev/null

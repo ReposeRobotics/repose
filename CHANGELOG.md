@@ -31,6 +31,10 @@ may be breaking.
 
 ### Added
 
+- Private vulnerability reporting, incident response procedures and daily
+  RustSec monitoring of release snapshots and published CLI lockfiles.
+  Release assets now include attested workspace and CLI lockfiles.
+
 - CI & supply-chain pipeline for `v0.11` (`docs/ci-pipeline.md`):
   - Added `.github/workflows/security-cra.yml` (and local `just security-ci`)
     running `cargo-audit` across both the workspace and `repose-cli`,

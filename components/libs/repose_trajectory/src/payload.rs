@@ -97,9 +97,16 @@ impl<C, const N: usize, const MAX_POINTS: usize> Decode<C> for CuTrajectoryPaylo
     fn decode<D: bincode::de::Decoder<Context = C>>(
         decoder: &mut D,
     ) -> Result<Self, bincode::error::DecodeError> {
+        let points = Decode::decode(decoder)?;
+        let len: u32 = Decode::decode(decoder)?;
+        if len as usize > MAX_POINTS {
+            return Err(bincode::error::DecodeError::Other(
+                "trajectory exceeds capacity",
+            ));
+        }
         Ok(Self {
-            points: Decode::decode(decoder)?,
-            len: Decode::decode(decoder)?,
+            points,
+            len,
             interpolation: Decode::decode(decoder)?,
         })
     }

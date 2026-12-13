@@ -155,7 +155,7 @@ fn test_follower_cancel_then_idle_cycles_hold_measured_state() {
             .process(&ctx, &(&follow_out, &state_msg), &mut cmd)
             .unwrap();
         let out = cmd.payload().unwrap();
-        assert_eq!(out.status, CuControllerStatus::Idle);
+        assert_eq!(out.status, CuControllerStatus::Fault);
         assert_eq!(out.positions[0].si_value(), 0.3);
         assert_eq!(out.positions[1].si_value(), 0.3);
     }
@@ -828,13 +828,14 @@ fn test_reads_effort_model_config() {
 fn test_reads_config() {
     let cfg: ComponentConfig = ron::from_str(
         r#"#![enable(unwrap_newtypes)] {"mode": "position", "tracking_error_limit": 0.25,
-        "state_timeout": 0.2, "rate_limit": {"max_speed": 1.5, "max_acceleration": 6.0},
+        "max_effort": 3.5, "state_timeout": 0.2, "rate_limit": {"max_speed": 1.5, "max_acceleration": 6.0},
         "effort_gains": {"kp": 10.0, "kv": 2.0}}"#,
     )
     .unwrap();
     let task = CuControllerTask::<2>::new(Some(&cfg), ()).unwrap();
     let p = task.params();
     assert_eq!(p.tracking_error_limit, 0.25);
+    assert_eq!(p.max_effort, Some(3.5));
     assert_eq!(p.state_timeout, Some(Time::new::<second>(0.2)));
     assert_eq!(task.state_timeout_ns, Some(200_000_000));
     assert_eq!(
@@ -1008,6 +1009,12 @@ fn test_non_finite_inputs_fault_recover_and_freeze_thaw() {
                 }
 
                 let mut restored = freeze_and_thaw(&task, build_mode_task(mode, None));
+                assert_eq!(
+                    run(&mut restored, Some(arm_setpoint()), Some(arm_state())).status,
+                    CuControllerStatus::Fault
+                );
+                task.reset_fault();
+                restored.reset_fault();
                 let mut reference = build_mode_task(mode, None);
 
                 clock.increment(CuDuration::from_nanos(10_000_000));
@@ -1072,6 +1079,12 @@ fn test_non_finite_inputs_with_rate_limiter_fault_recover_and_freeze_thaw() {
 
                 let mut restored =
                     freeze_and_thaw(&task, build_mode_task(ModeCase::Position, rate));
+                assert_eq!(
+                    run(&mut restored, Some(arm_setpoint()), Some(arm_state())).status,
+                    CuControllerStatus::Fault
+                );
+                task.reset_fault();
+                restored.reset_fault();
                 let mut reference = build_mode_task(ModeCase::Position, rate);
 
                 // Recovery cycle 1 (re-seeds rate limiter) and cycle 2 (dt > 0).
@@ -1128,6 +1141,7 @@ fn test_rate_limiter_does_not_latch_non_finite_on_running_transition() {
             assert_command_finite(&fault_out);
             assert_eq!(fault_out.positions, expected_held);
 
+            task.reset_fault();
             // Subsequent good cycles must transition into Running cleanly
             // and step toward 0.4 without latching NaN/Inf.
             clock.increment(CuDuration::from_nanos(10_000_000));
@@ -1227,5 +1241,36 @@ fn test_finite_overflow_keeps_command_finite() {
         let out = run(&mut task, Some(huge_sp), Some(huge_st));
         assert_eq!(out.status, CuControllerStatus::Fault);
         assert_command_finite(&out);
+    }
+}
+
+#[test]
+fn effort_limit_covers_tracking_and_latched_braking() {
+    for limit in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(
+            CuControllerParams::<2> {
+                max_effort: Some(limit),
+                ..Default::default()
+            }
+            .validate()
+            .is_err()
+        );
+    }
+    let task = CuControllerTask::from_params(CuControllerParams {
+        mode: CuControllerMode::Effort,
+        max_effort: Some(0.1),
+        ..Default::default()
+    })
+    .unwrap();
+    let mut task = freeze_and_thaw(&task, CuControllerTask::default());
+    let tracking = run(&mut task, Some(arm_setpoint()), Some(arm_state()));
+    assert_efforts(&tracking, [0.1, 0.1]);
+    let mut bad = arm_setpoint();
+    bad.status = CuFollowStatus::ErrorEmptyTrajectory;
+    for sp in [Some(bad), None, Some(arm_setpoint())] {
+        let out = run(&mut task, sp, Some(arm_state()));
+        assert_eq!(out.status, CuControllerStatus::Fault);
+        assert_eq!(out.positions, arm_state().positions);
+        assert_efforts(&out, [-0.1, 0.1]);
     }
 }

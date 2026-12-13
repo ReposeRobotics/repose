@@ -156,7 +156,7 @@ Hardware bridges (igus ReBeL CRI, Universal Robots) live in
 [`repose-bridges`](https://github.com/ReposeRobotics/repose-bridges). A
 hardware session follows
 `AcquireControl → ClearFaults → EnableDrives → … motion … → DisableDrives → ReleaseControl`;
-`CuSessionTracker` enforces one command in flight.
+`CuSessionTracker` allows one command in flight. While in control, `DisableDrives` preempts other queued or outstanding commands.
 
 ## MuJoCo simulation
 

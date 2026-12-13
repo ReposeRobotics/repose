@@ -399,12 +399,13 @@ impl<const IN: usize, const OUT: usize> CuTask for CuGripperTask<IN, OUT> {
         match self.action {
             None => digital_out.clear_payload(),
             Some(action) => {
+                let enabled = self.state != CuGripperState::Fault;
                 let close = action == CuGripperAction::Close;
                 let mut command = CuDigitalOutputPayload::<OUT>::default();
-                command.values[self.close_output] = close;
+                command.values[self.close_output] = enabled && close;
                 command.mask[self.close_output] = true;
                 if let Some(open_output) = self.params.open_output {
-                    command.values[open_output] = !close;
+                    command.values[open_output] = enabled && !close;
                     command.mask[open_output] = true;
                 }
                 digital_out.set_payload(command);
@@ -480,12 +481,16 @@ mod tests {
         let (ctx, clock) = CuContext::new_mock_clock();
         step(&mut task, &ctx, Some(CuGripperAction::Close), ready(false));
         clock.increment(CuDuration::from_nanos(2_000));
-        let (_, state) = step(&mut task, &ctx, None, ready(false));
+        let (out, state) = step(&mut task, &ctx, None, ready(false));
         assert_eq!(state, CuGripperState::Fault);
+        assert_eq!(out.unwrap().values, [false, false]);
         let (out, state) = step(&mut task, &ctx, None, ready(true));
         assert_eq!(state, CuGripperState::Fault);
-        assert_eq!(out.unwrap().values, [true, false]);
-        let (_, state) = step(&mut task, &ctx, Some(CuGripperAction::Open), None);
+        let out = out.unwrap();
+        assert_eq!(out.mask, [true, true]);
+        assert_eq!(out.values, [false, false]);
+        let (out, state) = step(&mut task, &ctx, Some(CuGripperAction::Open), None);
+        assert_eq!(out.unwrap().values, [false, false]);
         assert_eq!(state, CuGripperState::Fault);
     }
 

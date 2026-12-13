@@ -155,8 +155,9 @@ do the contact-rich part, with one controller downstream:
 | `Holding` | Follower `Finished` | Holds final setpoint |
 | `Fault` | Tracking error > limit, stale/missing/non-finite state, non-finite setpoint, empty trajectory | Holds measured state (or last finite command) |
 
-- The controller never emits a non-finite value; faults do not latch — good
-  inputs resume normal operation next cycle.
+- Faults latch until `reset_fault()`. The next cycle rechecks the inputs.
+- Optional `max_effort` limits tracking and braking symmetrically on each joint
+  (positive finite SI magnitude, N·m or N). The default is unlimited.
 - Effort mode: per-joint PD `effort_gains` (`kp`, `kv`; a single number means
   every joint) plus optional `effort_model` (`chain`, `inertia`, `gravity`) for
   inverse-dynamics feedforward.
@@ -169,6 +170,8 @@ do the contact-rich part, with one controller downstream:
 `CuDigitalInputPayload<IN>` → `CuDigitalOutputPayload<OUT>` +
 `CuGripperStatePayload`. Config: `close_output` (required), `open_output`,
 `closed_input`, `open_input`, `settle`, `motion_timeout`.
+
+On fault, the gripper actively drives both configured outputs low until a different action is commanded.
 
 ## Pitfalls
 

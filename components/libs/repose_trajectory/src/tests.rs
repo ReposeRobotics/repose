@@ -803,3 +803,23 @@ fn test_sample_extreme_durations_stationary_no_nan() {
         assert_eq!(a[0].si_value(), 0.0);
     }
 }
+
+#[test]
+fn trajectory_decode_checks_capacity() {
+    let config = bincode::config::standard();
+    let mut bytes = [0; 1024];
+    for len in [2, 3, u32::MAX] {
+        let mut traj = CuTrajectoryPayload::<1, 2>::new();
+        traj.len = len;
+        let size = bincode::encode_into_slice(&traj, &mut bytes, config).unwrap();
+        let data = &bytes[..size];
+        assert_eq!(
+            bincode::decode_from_slice::<CuTrajectoryPayload<1, 2>, _>(data, config).is_ok(),
+            len == 2
+        );
+        assert_eq!(
+            bincode::borrow_decode_from_slice::<CuTrajectoryPayload<1, 2>, _>(data, config).is_ok(),
+            len == 2
+        );
+    }
+}

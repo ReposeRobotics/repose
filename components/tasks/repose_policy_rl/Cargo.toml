@@ -18,9 +18,9 @@ environments = ["host"]
 
 [dependencies]
 bincode = { workspace = true }
-repose-kinematics = { version = "0.10.0", path = "../../libs/repose_kinematics", default-features = false }
-repose-trajectory = { version = "0.10.0", path = "../../libs/repose_trajectory", default-features = false }
-repose-io = { version = "0.10.0", path = "../repose_io", default-features = false }
+repose-kinematics = { version = "0.11.0", path = "../../libs/repose_kinematics", default-features = false }
+repose-trajectory = { version = "0.11.0", path = "../../libs/repose_trajectory", default-features = false }
+repose-io = { version = "0.11.0", path = "../repose_io", default-features = false }
 cu29 = { workspace = true }
 serde = { workspace = true }
 tract-onnx = "0.23.10"
@@ -28,7 +28,7 @@ tract-onnx = "0.23.10"
 [dev-dependencies]
 divan = { version = "6.0.0", package = "codspeed-divan-compat" }
 cu-spatial-payloads = { workspace = true }
-repose-controller = { version = "0.10.0", path = "../repose_controller", default-features = false }
+repose-controller = { version = "0.11.0", path = "../repose_controller", default-features = false }
 ron = "0.12"
 
 [[bench]]

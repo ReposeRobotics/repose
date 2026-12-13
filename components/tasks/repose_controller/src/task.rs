@@ -87,6 +87,19 @@ impl<const N: usize> CuControllerTask<N> {
         }
     }
 
+    /// Clear a latched fault. The next cycle checks all inputs again.
+    pub fn reset_fault(&mut self) {
+        if self.last_status == CuControllerStatus::Fault {
+            self.last_status = CuControllerStatus::Idle;
+        }
+    }
+
+    fn bounded_effort(&self, value: f64) -> f64 {
+        self.params
+            .max_effort
+            .map_or(value, |limit| value.clamp(-limit, limit))
+    }
+
     /// Params this task runs with (including `set_mode`/`set_effort_gains`
     /// changes).
     pub fn params(&self) -> &CuControllerParams<N> {
@@ -178,7 +191,8 @@ impl<const N: usize> CuControllerTask<N> {
                 command.status = CuControllerStatus::Fault;
                 0.0
             };
-            command.efforts[j] = CuJointEffort::from_position(state.positions[j], effort);
+            command.efforts[j] =
+                CuJointEffort::from_position(state.positions[j], self.bounded_effort(effort));
         }
     }
 }
@@ -226,7 +240,8 @@ impl<const N: usize> Freezable for CuControllerTask<N> {
         Encode::encode(&p.rate_limit.map(|r| r.max_speed), encoder)?;
         Encode::encode(&p.rate_limit.map(|r| r.max_acceleration), encoder)?;
         Encode::encode(&self.last_time, encoder)?;
-        Encode::encode(&self.last_velocity, encoder)
+        Encode::encode(&self.last_velocity, encoder)?;
+        Encode::encode(&p.max_effort, encoder)
     }
 
     fn thaw<D: Decoder>(&mut self, decoder: &mut D) -> Result<(), DecodeError> {
@@ -250,6 +265,11 @@ impl<const N: usize> Freezable for CuControllerTask<N> {
             });
         self.last_time = Decode::decode(decoder)?;
         self.last_velocity = Decode::decode(decoder)?;
+        let limit: Option<f64> = Decode::decode(decoder)?;
+        if limit.is_some_and(|v| !v.is_finite() || v <= 0.0) {
+            return Err(DecodeError::Other("invalid max_effort"));
+        }
+        self.params.max_effort = limit;
         Ok(())
     }
 }
@@ -313,6 +333,17 @@ impl<const N: usize> CuTask for CuControllerTask<N> {
             (_, Some(state)) if state.status != CuRobotStatus::Ready => {
                 command.positions = state.positions;
                 command.status = CuControllerStatus::Fault;
+            }
+            (_, None) if self.last_status == CuControllerStatus::Fault => {
+                command.positions = self.last_command;
+                command.status = CuControllerStatus::Fault;
+            }
+            (_, Some(state)) if self.last_status == CuControllerStatus::Fault => {
+                command.positions = state.positions;
+                command.status = CuControllerStatus::Fault;
+                if effort {
+                    self.brake(state, &mut command);
+                }
             }
             (None, None) => {
                 command.positions = self.last_command;
@@ -399,8 +430,10 @@ impl<const N: usize> CuTask for CuControllerTask<N> {
                                 effort_non_finite = true;
                                 break;
                             }
-                            command.efforts[j] =
-                                CuJointEffort::from_position(setpoint.positions[j], tau);
+                            command.efforts[j] = CuJointEffort::from_position(
+                                setpoint.positions[j],
+                                self.bounded_effort(tau),
+                            );
                         }
                     }
                     if effort_non_finite {

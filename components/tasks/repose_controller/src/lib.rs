@@ -32,8 +32,8 @@
 //!     or acceleration is a `Fault`, holding the measured state if it is usable
 //!     and finite (with the effort brake below) or otherwise the last finite
 //!     command with zero effort.
-//!   - After any fault cycle, subsequent cycles with good inputs resume normal
-//!     operation with nothing latched.
+//!   - Faults latch until [`CuControllerTask::reset_fault`] is called.
+//!     The optional `max_effort` bound applies to tracking and braking.
 //!
 //! # Effort mode
 //!

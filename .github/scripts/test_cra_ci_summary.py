@@ -132,6 +132,25 @@ class CraCiSummaryTest(unittest.TestCase):
             )
             self.assertTrue(any("missing findings in strict mode" in e for e in errors))
 
+    def test_required_findings_must_be_present(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            report_path, sbom_path, audit_path = self._make_valid_fixture(root)
+            errors, _ = cra_ci_summary.validate_evidence(
+                report_path,
+                sbom_path,
+                [("workspace", audit_path)],
+                required=["project", "vulnerabilities"],
+            )
+            self.assertEqual(errors, [])
+            errors, _ = cra_ci_summary.validate_evidence(
+                report_path,
+                sbom_path,
+                [("workspace", audit_path)],
+                required=["project", "disclosure", "testing"],
+            )
+            self.assertIn("CRA report lacks required findings: disclosure, testing", errors)
+
     def test_sbom_sha384_mismatch_fails(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)

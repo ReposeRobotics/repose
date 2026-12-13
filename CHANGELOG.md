@@ -39,6 +39,11 @@ may be breaking.
   default (`--no-compliance` skips it). `repose audit` now reports documents
   that still contain `TODO(repose-cra)` as `missing`, so `--strict` blocks
   until every template field is answered.
+- Repose CRA evidence pack: `compliance/cra/` now has applicability,
+  secure defaults, security tests and a technical documentation index next to
+  the risk assessment. Security CI and releases fail when any of these
+  documents is missing (`cra_ci_summary.py --require`), and each release
+  attaches `cra-documents.tar.gz` with the documents its report pins.
 
 - Private vulnerability reporting, incident response procedures and daily
   RustSec monitoring of release snapshots and published CLI lockfiles.

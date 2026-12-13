@@ -92,8 +92,18 @@ jobs:
             --sbom release-evidence/sbom.cdx.json \
             --cargo-audit workspace=release-evidence/cargo-audit.json \
             --cargo-audit cli=release-evidence/cli-audit.json \
+            --require scope \
+            --require risk \
+            --require defaults \
+            --require disclosure \
+            --require support \
+            --require updates \
+            --require reporting \
+            --require testing \
+            --require technical-file \
             --summary-out "$GITHUB_STEP_SUMMARY"
 
+          tar -czf release-evidence/cra-documents.tar.gz SECURITY.md compliance/cra/*.md
           (
             cd release-evidence
             sha384sum -- * > SHA384SUMS.txt
@@ -107,6 +117,7 @@ jobs:
             release-evidence/repose-cli.lock
             release-evidence/sbom.cdx.json
             release-evidence/report.json
+            release-evidence/cra-documents.tar.gz
             release-evidence/SHA384SUMS.txt
 
       - name: Create GitHub Release with SBOM and CRA evidence

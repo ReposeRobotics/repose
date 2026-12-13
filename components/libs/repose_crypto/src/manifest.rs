@@ -34,8 +34,91 @@ pub const MANIFEST_FILE: &str = "manifest.json";
 pub const MANIFEST_ED25519_FILE: &str = "manifest.ed25519";
 /// Detached ML-DSA-65 signature filename over `manifest.json`.
 pub const MANIFEST_ML_DSA_65_FILE: &str = "manifest.ml-dsa-65";
+/// Optional co-signature sidecar filename over `manifest.json` for M-of-N deployment quorums.
+pub const MANIFEST_COSIGS_FILE: &str = "manifest.sigs.json";
+/// Schema tag for [`CuManifestCosignatures`] (`manifest.sigs.json`).
+pub const MANIFEST_COSIGS_SCHEMA: &str = "repose.manifest-cosignatures.v1";
 
 const ROBOT_DESC_DOMAIN: &[u8] = b"repose.robot-description.v1";
+
+/// Optional co-signature sidecar (`manifest.sigs.json`) holding additional distinct
+/// [`CuKeyRole::Deployment`] hybrid signatures over the exact `manifest.json` bytes.
+///
+/// Absent for default single-signer (`1`-of-`1`) bundles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct CuManifestCosignatures {
+    /// Schema tag (`repose.manifest-cosignatures.v1`).
+    pub schema: String,
+    /// Exact SHA-384 digest of `manifest.json` that every co-signature covers.
+    pub manifest_sha384: CuSha384Digest,
+    /// Distinct deployment co-signatures over the raw `manifest.json` bytes.
+    pub signatures: Vec<CuHybridSignature>,
+}
+
+/// Appends a distinct [`CuKeyRole::Deployment`] co-signature over `dir/manifest.json`
+/// into `dir/manifest.sigs.json` for M-of-N quorum verification.
+///
+/// Rejects duplicate signers (including the primary `manifest.signer_key_id`) and
+/// returns the total number of distinct signatures now attached (`1 + cosigs.len()`).
+pub fn cosign_deployment_bundle(dir: &Path, signing_key: &CuHybridSigningKey) -> CuResult<usize> {
+    let manifest_bytes =
+        read_bounded_regular_file_no_symlink(&dir.join(MANIFEST_FILE), 4 * 1024 * 1024)?;
+    let manifest_sha384 = CuSha384Digest::from_bytes(&manifest_bytes);
+    let manifest: CuDeploymentManifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|e| CuError::new_with_cause("repose-crypto: invalid manifest.json", e))?;
+    manifest.validate()?;
+
+    let key_id = signing_key.key_id();
+    if manifest.signer_key_id.ct_matches(&key_id) {
+        return Err(CuError::from(
+            "repose-crypto: cosigner key_id is already the primary manifest signer",
+        ));
+    }
+
+    let cosigs_path = dir.join(MANIFEST_COSIGS_FILE);
+    let mut cosigs = if cosigs_path.exists() {
+        let bytes = read_bounded_regular_file_no_symlink(&cosigs_path, 4 * 1024 * 1024)?;
+        let existing: CuManifestCosignatures = serde_json::from_slice(&bytes)
+            .map_err(|e| CuError::new_with_cause("repose-crypto: invalid manifest.sigs.json", e))?;
+        if existing.schema != MANIFEST_COSIGS_SCHEMA {
+            return Err(CuError::from(
+                "repose-crypto: unsupported manifest.sigs.json schema",
+            ));
+        }
+        if !existing.manifest_sha384.ct_matches(&manifest_sha384) {
+            return Err(CuError::from(
+                "repose-crypto: manifest.sigs.json digest does not match current manifest.json",
+            ));
+        }
+        if existing
+            .signatures
+            .iter()
+            .any(|s| s.key_id.ct_matches(&key_id))
+        {
+            return Err(CuError::from(
+                "repose-crypto: duplicate cosigner key_id in manifest.sigs.json",
+            ));
+        }
+        existing
+    } else {
+        CuManifestCosignatures {
+            schema: MANIFEST_COSIGS_SCHEMA.to_string(),
+            manifest_sha384,
+            signatures: Vec::new(),
+        }
+    };
+
+    let sig = signing_key.sign_raw(&manifest_bytes, manifest.verification_policy)?;
+    cosigs.signatures.push(sig);
+    let json = serde_json::to_string_pretty(&cosigs).map_err(|e| {
+        CuError::new_with_cause("repose-crypto: failed to serialize manifest.sigs.json", e)
+    })?;
+    fs::write(&cosigs_path, json).map_err(|e| {
+        CuError::new_with_cause("repose-crypto: failed to write manifest.sigs.json", e)
+    })?;
+    Ok(1 + cosigs.signatures.len())
+}
 
 /// Role of an artifact covered by a [`CuDeploymentManifest`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Reflect)]
@@ -301,6 +384,8 @@ pub struct CuBundleVerifyParams {
     pub minimum_verification: CuVerificationPolicy,
     /// Local anti-rollback bundle version floor (combined with trust store floor).
     pub min_bundle_version: u64,
+    /// Minimum distinct active `Deployment` signatures required (default `1`; combined with trust store `deployment_threshold`).
+    pub min_deployment_signatures: u8,
     /// Maximum allowed regular file size per artifact (default 256 MiB).
     pub max_artifact_bytes: u64,
     /// Optional current Unix timestamp (seconds) for checking key validity windows.
@@ -314,6 +399,7 @@ impl Default for CuBundleVerifyParams {
         Self {
             minimum_verification: CuVerificationPolicy::HybridRequired,
             min_bundle_version: 1,
+            min_deployment_signatures: 1,
             max_artifact_bytes: DEFAULT_MAX_ARTIFACT_BYTES,
             now_unix_s: None,
             allow_extra_files: false,
@@ -328,6 +414,11 @@ impl CuBundleVerifyParams {
         if self.min_bundle_version == 0 {
             return Err(CuError::from(
                 "repose-crypto: bundle verification min_bundle_version must be >= 1",
+            ));
+        }
+        if self.min_deployment_signatures == 0 {
+            return Err(CuError::from(
+                "repose-crypto: bundle verification min_deployment_signatures must be >= 1",
             ));
         }
         Ok(())
@@ -527,6 +618,7 @@ pub struct CuVerifiedDeploymentBundle {
     root_dir: PathBuf,
     manifest_digest: CuSha384Digest,
     manifest: CuDeploymentManifest,
+    verified_signers: Vec<CuKeyId>,
     max_artifact_bytes: u64,
 }
 
@@ -603,6 +695,57 @@ impl CuVerifiedDeploymentBundle {
             .key
             .verify_raw(&manifest_bytes, &hybrid_sig, manifest.verification_policy)?;
 
+        // Track distinct verified deployment signers and verify optional manifest.sigs.json cosignatures.
+        let mut verified_signers = vec![manifest.signer_key_id];
+        let mut seen_signers = BTreeSet::new();
+        seen_signers.insert(manifest.signer_key_id);
+
+        let cosigs_path = dir.join(MANIFEST_COSIGS_FILE);
+        if cosigs_path.exists() {
+            let cosigs_bytes = read_bounded_regular_file_no_symlink(&cosigs_path, 4 * 1024 * 1024)?;
+            let cosigs: CuManifestCosignatures =
+                serde_json::from_slice(&cosigs_bytes).map_err(|e| {
+                    CuError::new_with_cause("repose-crypto: invalid manifest.sigs.json", e)
+                })?;
+            if cosigs.schema != MANIFEST_COSIGS_SCHEMA {
+                return Err(CuError::from(
+                    "repose-crypto: unsupported manifest.sigs.json schema",
+                ));
+            }
+            if !cosigs.manifest_sha384.ct_matches(&manifest_digest) {
+                return Err(CuError::from(
+                    "repose-crypto: manifest.sigs.json digest mismatch",
+                ));
+            }
+            for sig in &cosigs.signatures {
+                if !seen_signers.insert(sig.key_id) {
+                    return Err(CuError::from(
+                        "repose-crypto: duplicate deployment signer in manifest.sigs.json",
+                    ));
+                }
+                let cosigner = trust_store.lookup_active_key(
+                    sig.key_id,
+                    CuKeyRole::Deployment,
+                    params.now_unix_s,
+                )?;
+                cosigner
+                    .key
+                    .verify_raw(&manifest_bytes, sig, manifest.verification_policy)?;
+                verified_signers.push(sig.key_id);
+            }
+        }
+
+        let required_sigs = usize::from(
+            trust_store
+                .deployment_threshold
+                .max(params.min_deployment_signatures),
+        );
+        if verified_signers.len() < required_sigs {
+            return Err(CuError::from(
+                "repose-crypto: deployment bundle does not meet required signer quorum",
+            ));
+        }
+
         // Verify every declared artifact.
         let mut declared_paths = BTreeSet::new();
         for artifact in &manifest.artifacts {
@@ -641,6 +784,7 @@ impl CuVerifiedDeploymentBundle {
             for rel in on_disk {
                 if rel == MANIFEST_FILE
                     || rel == MANIFEST_ED25519_FILE
+                    || rel == MANIFEST_COSIGS_FILE
                     || (rel == MANIFEST_ML_DSA_65_FILE
                         && manifest.verification_policy == CuVerificationPolicy::HybridRequired)
                 {
@@ -658,8 +802,14 @@ impl CuVerifiedDeploymentBundle {
             root_dir: dir.to_path_buf(),
             manifest_digest,
             manifest,
+            verified_signers,
             max_artifact_bytes: params.max_artifact_bytes,
         })
+    }
+
+    /// Returns all distinct trusted `Deployment` key IDs that validly signed `manifest.json`.
+    pub fn verified_signers(&self) -> &[CuKeyId] {
+        &self.verified_signers
     }
 
     /// Root directory of the verified bundle.
@@ -830,13 +980,18 @@ fn write_signed_manifest(
             ));
         }
     }
+    // Clear any stale co-signatures from a prior manifest revision.
+    let cosigs_path = dir.join(MANIFEST_COSIGS_FILE);
+    if cosigs_path.exists() {
+        let _ = fs::remove_file(cosigs_path);
+    }
     Ok(())
 }
 
 fn is_manifest_meta_file(rel: &str) -> bool {
     matches!(
         rel,
-        MANIFEST_FILE | MANIFEST_ED25519_FILE | MANIFEST_ML_DSA_65_FILE
+        MANIFEST_FILE | MANIFEST_ED25519_FILE | MANIFEST_ML_DSA_65_FILE | MANIFEST_COSIGS_FILE
     )
 }
 

@@ -46,6 +46,8 @@ pub const BUILD_PROVENANCE_SCHEMA: &str = "repose.build-provenance.v1";
 pub const MANIFEST_FILE: &str = "manifest.json";
 pub const MANIFEST_ED25519_FILE: &str = "manifest.ed25519";
 pub const MANIFEST_ML_DSA_65_FILE: &str = "manifest.ml-dsa-65";
+pub const MANIFEST_COSIGS_FILE: &str = "manifest.sigs.json";
+pub const MANIFEST_COSIGS_SCHEMA: &str = "repose.manifest-cosignatures.v1";
 pub const LOG_SEGMENT_SIGNATURE_DOMAIN: &str = "repose.log-segment.v1";
 pub const LOG_CHECKPOINT_SCHEMA: &str = "repose.log-checkpoint.v1";
 pub const KEYFRAME_SIGNATURE_DOMAIN: &str = "repose.keyframe-seal.v1";
@@ -545,6 +547,10 @@ pub struct RevokedKey {
     pub reason: String,
 }
 
+const fn default_quorum_threshold() -> u8 {
+    1
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TrustStore {
@@ -552,6 +558,10 @@ pub struct TrustStore {
     pub store_version: u64,
     pub minimum_verification: VerificationPolicy,
     pub min_bundle_version: u64,
+    #[serde(default = "default_quorum_threshold")]
+    pub root_threshold: u8,
+    #[serde(default = "default_quorum_threshold")]
+    pub deployment_threshold: u8,
     pub keys: Vec<TrustedKey>,
     #[serde(default)]
     pub revoked: Vec<RevokedKey>,
@@ -569,6 +579,8 @@ impl TrustStore {
             store_version: 1,
             minimum_verification,
             min_bundle_version,
+            root_threshold: 1,
+            deployment_threshold: 1,
             keys: vec![TrustedKey {
                 key: root_key,
                 role: KeyRole::Root,
@@ -590,6 +602,9 @@ impl TrustStore {
         if self.store_version == 0 || self.min_bundle_version == 0 {
             return Err(err("trust store versions must be >= 1"));
         }
+        if self.root_threshold == 0 || self.deployment_threshold == 0 {
+            return Err(err("trust store quorum thresholds must be >= 1"));
+        }
         let mut seen = BTreeSet::new();
         for entry in &self.keys {
             entry.validate()?;
@@ -609,13 +624,42 @@ impl TrustStore {
                 return Err(err("invalid or duplicate revocation entry"));
             }
         }
-        if !self
+        let active_roots = self
             .keys
             .iter()
-            .any(|k| k.role == KeyRole::Root && !revoked_ids.contains(&k.key.key_id))
-        {
-            return Err(err("trust store must retain at least one active root key"));
+            .filter(|k| k.role == KeyRole::Root && !revoked_ids.contains(&k.key.key_id))
+            .count();
+        if active_roots < usize::from(self.root_threshold) {
+            return Err(err(
+                "trust store has fewer active root keys than root_threshold",
+            ));
         }
+        let active_deploy = self
+            .keys
+            .iter()
+            .filter(|k| k.role == KeyRole::Deployment && !revoked_ids.contains(&k.key.key_id))
+            .count();
+        if self.deployment_threshold > 1 && active_deploy < usize::from(self.deployment_threshold) {
+            return Err(err(
+                "trust store has fewer active deployment keys than deployment_threshold",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn set_root_threshold(&mut self, threshold: u8) -> io::Result<()> {
+        let mut updated = self.clone();
+        updated.root_threshold = threshold;
+        updated.validate()?;
+        *self = updated;
+        Ok(())
+    }
+
+    pub fn set_deployment_threshold(&mut self, threshold: u8) -> io::Result<()> {
+        let mut updated = self.clone();
+        updated.deployment_threshold = threshold;
+        updated.validate()?;
+        *self = updated;
         Ok(())
     }
 
@@ -748,6 +792,7 @@ impl TrustStore {
         Ok(SignedTrustStore {
             store: self.clone(),
             root_signature,
+            additional_root_signatures: Vec::new(),
         })
     }
 }
@@ -757,36 +802,88 @@ impl TrustStore {
 pub struct SignedTrustStore {
     pub store: TrustStore,
     pub root_signature: HybridSignature,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_root_signatures: Vec<HybridSignature>,
 }
 
 impl SignedTrustStore {
+    pub fn cosign_with_root(&mut self, root_sk: &HybridSigningKey) -> io::Result<usize> {
+        self.store.validate()?;
+        let root_id = root_sk.key_id();
+        let _ = self.store.lookup_active_key(root_id, KeyRole::Root, None)?;
+        if self.root_signature.key_id.ct_matches(&root_id)
+            || self
+                .additional_root_signatures
+                .iter()
+                .any(|sig| sig.key_id.ct_matches(&root_id))
+        {
+            return Err(err("duplicate root signer on trust store"));
+        }
+        let payload = serde_json::to_vec(&self.store)
+            .map_err(|e| err(format!("failed to encode trust store: {e}")))?;
+        let sig = root_sk.sign_domain(
+            TRUST_STORE_DOMAIN,
+            &payload,
+            VerificationPolicy::HybridRequired,
+        )?;
+        self.additional_root_signatures.push(sig);
+        Ok(1 + self.additional_root_signatures.len())
+    }
+
     pub fn verify_with_roots(
         &self,
         pinned_roots: &[HybridVerifyingKey],
         min_store_version: u64,
     ) -> io::Result<&TrustStore> {
+        self.verify_with_roots_and_threshold(pinned_roots, min_store_version, 1)
+    }
+
+    pub fn verify_with_roots_and_threshold(
+        &self,
+        pinned_roots: &[HybridVerifyingKey],
+        min_store_version: u64,
+        min_root_threshold: u8,
+    ) -> io::Result<&TrustStore> {
         if pinned_roots.is_empty() {
             return Err(err("at least one pinned root trust anchor is required"));
+        }
+        if min_root_threshold == 0 {
+            return Err(err("min_root_threshold must be >= 1"));
         }
         self.store.validate()?;
         if self.store.store_version < min_store_version {
             return Err(err("trust store version rejected by anti-rollback policy"));
         }
-        let signer = pinned_roots
-            .iter()
-            .find(|r| r.key_id.ct_matches(&self.root_signature.key_id))
-            .ok_or_else(|| err("trust store is not signed by a pinned root trust anchor"))?;
-        if self.store.is_revoked(signer.key_id) {
-            return Err(err("trust store root signer is revoked"));
-        }
+        let required = usize::from(self.store.root_threshold.max(min_root_threshold));
         let payload = serde_json::to_vec(&self.store)
             .map_err(|e| err(format!("failed to encode trust store: {e}")))?;
-        signer.verify_domain(
-            TRUST_STORE_DOMAIN,
-            &payload,
-            &self.root_signature,
-            VerificationPolicy::HybridRequired,
-        )?;
+
+        let mut seen = BTreeSet::new();
+        for sig in
+            std::iter::once(&self.root_signature).chain(self.additional_root_signatures.iter())
+        {
+            if !seen.insert(sig.key_id) {
+                return Err(err("duplicate root signature key_id on trust store"));
+            }
+            let signer = pinned_roots
+                .iter()
+                .find(|r| r.key_id.ct_matches(&sig.key_id))
+                .ok_or_else(|| err("trust store is not signed by a pinned root trust anchor"))?;
+            if self.store.is_revoked(signer.key_id) {
+                return Err(err("trust store root signer is revoked"));
+            }
+            signer.verify_domain(
+                TRUST_STORE_DOMAIN,
+                &payload,
+                sig,
+                VerificationPolicy::HybridRequired,
+            )?;
+        }
+        if seen.len() < required {
+            return Err(err(
+                "trust store does not meet required root signature quorum",
+            ));
+        }
         Ok(&self.store)
     }
 
@@ -1008,11 +1105,79 @@ pub fn seal_deployment_directory(
         }
         VerificationPolicy::HashOnly => unreachable!(),
     }
+    let cosigs_path = dir.join(MANIFEST_COSIGS_FILE);
+    if cosigs_path.exists() {
+        let _ = fs::remove_file(cosigs_path);
+    }
     Ok(manifest)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManifestCosignatures {
+    pub schema: String,
+    pub manifest_sha384: Sha384Digest,
+    pub signatures: Vec<HybridSignature>,
+}
+
+pub fn cosign_deployment_directory(
+    dir: &Path,
+    signing_key: &HybridSigningKey,
+) -> io::Result<usize> {
+    let manifest_bytes =
+        read_bounded_regular_file_no_symlink(&dir.join(MANIFEST_FILE), 4 * 1024 * 1024)?;
+    let manifest_sha384 = Sha384Digest::from_bytes(&manifest_bytes);
+    let manifest: DeploymentManifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|e| err(format!("invalid manifest.json: {e}")))?;
+    manifest.validate()?;
+
+    let key_id = signing_key.key_id();
+    if manifest.signer_key_id.ct_matches(&key_id) {
+        return Err(err(
+            "cosigner key_id is already the primary manifest signer",
+        ));
+    }
+
+    let cosigs_path = dir.join(MANIFEST_COSIGS_FILE);
+    let mut cosigs = if cosigs_path.exists() {
+        let bytes = read_bounded_regular_file_no_symlink(&cosigs_path, 4 * 1024 * 1024)?;
+        let existing: ManifestCosignatures = serde_json::from_slice(&bytes)
+            .map_err(|e| err(format!("invalid manifest.sigs.json: {e}")))?;
+        if existing.schema != MANIFEST_COSIGS_SCHEMA {
+            return Err(err("unsupported manifest.sigs.json schema"));
+        }
+        if !existing.manifest_sha384.ct_matches(&manifest_sha384) {
+            return Err(err(
+                "manifest.sigs.json digest does not match current manifest.json",
+            ));
+        }
+        if existing
+            .signatures
+            .iter()
+            .any(|s| s.key_id.ct_matches(&key_id))
+        {
+            return Err(err("duplicate cosigner key_id in manifest.sigs.json"));
+        }
+        existing
+    } else {
+        ManifestCosignatures {
+            schema: MANIFEST_COSIGS_SCHEMA.to_string(),
+            manifest_sha384,
+            signatures: Vec::new(),
+        }
+    };
+
+    let sig = signing_key.sign_raw(&manifest_bytes, manifest.verification_policy)?;
+    cosigs.signatures.push(sig);
+    let json = serde_json::to_string_pretty(&cosigs)
+        .map_err(|e| err(format!("failed to serialize manifest.sigs.json: {e}")))?;
+    fs::write(&cosigs_path, json)?;
+    Ok(1 + cosigs.signatures.len())
 }
 
 pub struct VerifyBundleOptions {
     pub min_bundle_version: u64,
+    pub min_deployment_signatures: u8,
     pub now_unix_s: Option<u64>,
     pub allow_extra_files: bool,
     pub max_artifact_bytes: u64,
@@ -1022,8 +1187,11 @@ pub fn verify_deployment_directory(
     dir: &Path,
     trust_store: &TrustStore,
     opts: &VerifyBundleOptions,
-) -> io::Result<(DeploymentManifest, Sha384Digest)> {
+) -> io::Result<(DeploymentManifest, Sha384Digest, usize)> {
     trust_store.validate()?;
+    if opts.min_deployment_signatures == 0 {
+        return Err(err("min_deployment_signatures must be >= 1"));
+    }
     let manifest_bytes =
         read_bounded_regular_file_no_symlink(&dir.join(MANIFEST_FILE), 4 * 1024 * 1024)?;
     let manifest_digest = Sha384Digest::from_bytes(&manifest_bytes);
@@ -1062,6 +1230,41 @@ pub fn verify_deployment_directory(
         .key
         .verify_raw(&manifest_bytes, &sig, manifest.verification_policy)?;
 
+    let mut seen_signers = BTreeSet::new();
+    seen_signers.insert(manifest.signer_key_id);
+    let cosigs_path = dir.join(MANIFEST_COSIGS_FILE);
+    if cosigs_path.exists() {
+        let bytes = read_bounded_regular_file_no_symlink(&cosigs_path, 4 * 1024 * 1024)?;
+        let cosigs: ManifestCosignatures = serde_json::from_slice(&bytes)
+            .map_err(|e| err(format!("invalid manifest.sigs.json: {e}")))?;
+        if cosigs.schema != MANIFEST_COSIGS_SCHEMA {
+            return Err(err("unsupported manifest.sigs.json schema"));
+        }
+        if !cosigs.manifest_sha384.ct_matches(&manifest_digest) {
+            return Err(err("manifest.sigs.json digest mismatch"));
+        }
+        for csig in &cosigs.signatures {
+            if !seen_signers.insert(csig.key_id) {
+                return Err(err("duplicate deployment signer in manifest.sigs.json"));
+            }
+            let cosigner =
+                trust_store.lookup_active_key(csig.key_id, KeyRole::Deployment, opts.now_unix_s)?;
+            cosigner
+                .key
+                .verify_raw(&manifest_bytes, csig, manifest.verification_policy)?;
+        }
+    }
+    let required_sigs = usize::from(
+        trust_store
+            .deployment_threshold
+            .max(opts.min_deployment_signatures),
+    );
+    if seen_signers.len() < required_sigs {
+        return Err(err(
+            "deployment bundle does not meet required signer quorum",
+        ));
+    }
+
     let mut declared = BTreeSet::new();
     for artifact in &manifest.artifacts {
         declared.insert(artifact.path.clone());
@@ -1094,6 +1297,7 @@ pub fn verify_deployment_directory(
         for rel in on_disk {
             if rel == MANIFEST_FILE
                 || rel == MANIFEST_ED25519_FILE
+                || rel == MANIFEST_COSIGS_FILE
                 || (rel == MANIFEST_ML_DSA_65_FILE
                     && manifest.verification_policy == VerificationPolicy::HybridRequired)
             {
@@ -1107,7 +1311,7 @@ pub fn verify_deployment_directory(
         }
     }
 
-    Ok((manifest, manifest_digest))
+    Ok((manifest, manifest_digest, seen_signers.len()))
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1498,7 +1702,7 @@ fn decode_fixed_hex<const LEN: usize>(input: &str, msg: &str) -> io::Result<[u8;
 fn is_manifest_meta_file(rel: &str) -> bool {
     matches!(
         rel,
-        MANIFEST_FILE | MANIFEST_ED25519_FILE | MANIFEST_ML_DSA_65_FILE
+        MANIFEST_FILE | MANIFEST_ED25519_FILE | MANIFEST_ML_DSA_65_FILE | MANIFEST_COSIGS_FILE
     )
 }
 

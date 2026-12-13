@@ -21,6 +21,7 @@ use repose_crypto::CuLogCheckpoint;
 use repose_crypto::CuLogHashChain;
 use repose_crypto::CuLogSegmentHeader;
 use repose_crypto::CuLogSegmentRecord;
+use repose_crypto::CuManifestCosignatures;
 use repose_crypto::CuReleaseArtifact;
 use repose_crypto::CuReleaseManifest;
 use repose_crypto::CuRollbackState;
@@ -32,10 +33,13 @@ use repose_crypto::CuTrustedKey;
 use repose_crypto::CuVerificationPolicy;
 use repose_crypto::CuVerifiedDeploymentBundle;
 use repose_crypto::DEPLOYMENT_MANIFEST_SCHEMA;
+use repose_crypto::MANIFEST_COSIGS_FILE;
+use repose_crypto::MANIFEST_COSIGS_SCHEMA;
 use repose_crypto::MANIFEST_ED25519_FILE;
 use repose_crypto::MANIFEST_FILE;
 use repose_crypto::MANIFEST_ML_DSA_65_FILE;
 use repose_crypto::RELEASE_MANIFEST_SCHEMA;
+use repose_crypto::cosign_deployment_bundle;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -982,4 +986,196 @@ fn test_openssl_interoperability_with_deployment_bundle() {
         CuVerifiedDeploymentBundle::verify(&bundle_dir, &store, CuBundleVerifyParams::default())
             .unwrap();
     assert_eq!(verified.manifest().bundle_id, "openssl-interop");
+}
+
+#[test]
+fn test_m_of_n_quorum_root_and_deployment_bundles_and_attack_defenses() {
+    let r1 = CuHybridSigningKey::from_seeds([101; 32], [102; 32]);
+    let r2 = CuHybridSigningKey::from_seeds([103; 32], [104; 32]);
+    let r3 = CuHybridSigningKey::from_seeds([105; 32], [106; 32]);
+    let d1 = CuHybridSigningKey::from_seeds([111; 32], [112; 32]);
+    let d2 = CuHybridSigningKey::from_seeds([113; 32], [114; 32]);
+    let d3 = CuHybridSigningKey::from_seeds([115; 32], [116; 32]);
+    let audit = CuHybridSigningKey::from_seeds([121; 32], [122; 32]);
+
+    let mut store = CuTrustStore::new(
+        r1.verifying_key(),
+        "root-1",
+        CuVerificationPolicy::HybridRequired,
+        1,
+    )
+    .unwrap();
+    // Default thresholds are 1-of-1.
+    assert_eq!(store.root_threshold, 1);
+    assert_eq!(store.deployment_threshold, 1);
+
+    // Cannot raise root_threshold above available active root keys.
+    assert!(store.set_root_threshold(2).is_err());
+
+    for (sk, role, label) in [
+        (&r2, CuKeyRole::Root, "root-2"),
+        (&r3, CuKeyRole::Root, "root-3"),
+        (&d1, CuKeyRole::Deployment, "deploy-1"),
+        (&d2, CuKeyRole::Deployment, "deploy-2"),
+        (&d3, CuKeyRole::Deployment, "deploy-3"),
+        (&audit, CuKeyRole::Audit, "audit-1"),
+    ] {
+        store
+            .add_key(CuTrustedKey {
+                key: sk.verifying_key(),
+                role,
+                label: label.to_string(),
+                generation: 1,
+                not_before_unix_s: None,
+                not_after_unix_s: None,
+            })
+            .unwrap();
+    }
+    store.set_root_threshold(2).unwrap();
+    store.set_deployment_threshold(2).unwrap();
+
+    let pinned_roots = vec![r1.verifying_key(), r2.verifying_key(), r3.verifying_key()];
+
+    // Single root signature is insufficient for 2-of-3 quorum.
+    let mut partial = store.sign_with_root(&r1).unwrap();
+    assert!(partial.verify_with_roots(&pinned_roots, 1).is_err());
+
+    // Duplicate root signer is rejected both by cosign_with_root and on manual stuffing.
+    assert!(partial.cosign_with_root(&r1).is_err());
+    let mut stuffed = partial.clone();
+    stuffed
+        .additional_root_signatures
+        .push(stuffed.root_signature.clone());
+    assert!(stuffed.verify_with_roots(&pinned_roots, 1).is_err());
+
+    // Offline co-signature from r2 completes the 2-of-3 root quorum!
+    assert_eq!(partial.cosign_with_root(&r2).unwrap(), 2);
+    let verified_store = partial.verify_with_roots(&pinned_roots, 1).unwrap();
+    assert_eq!(verified_store.root_threshold, 2);
+    assert_eq!(verified_store.deployment_threshold, 2);
+
+    // Caller floor min_root_threshold=3 rejects 2-of-3 until r3 also co-signs.
+    assert!(
+        partial
+            .verify_with_roots_and_threshold(&pinned_roots, 1, 3)
+            .is_err()
+    );
+    let all_three = store.sign_with_roots(&[&r1, &r2, &r3]).unwrap();
+    assert!(
+        all_three
+            .verify_with_roots_and_threshold(&pinned_roots, 1, 3)
+            .is_ok()
+    );
+
+    // Revoking roots cannot drop active roots below root_threshold.
+    let mut rev_test = store.clone();
+    rev_test.revoke_key(r1.key_id(), "retired").unwrap();
+    assert!(
+        rev_test
+            .revoke_key(r2.key_id(), "would break quorum")
+            .is_err()
+    );
+
+    // Deployment bundle 2-of-3 quorum.
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().join("deployment");
+    write_full_bundle(&dir, &d1, 1);
+
+    // Single deployment signer d1 fails when store requires 2-of-3.
+    assert!(!dir.join(MANIFEST_COSIGS_FILE).exists());
+    assert!(
+        CuVerifiedDeploymentBundle::verify(&dir, verified_store, CuBundleVerifyParams::default())
+            .is_err()
+    );
+
+    // Duplicate co-sign by d1 fails, and manual stuffing in manifest.sigs.json fails.
+    assert!(cosign_deployment_bundle(&dir, &d1).is_err());
+    let manifest_bytes = fs::read(dir.join(MANIFEST_FILE)).unwrap();
+    let dup_cosigs = CuManifestCosignatures {
+        schema: MANIFEST_COSIGS_SCHEMA.to_string(),
+        manifest_sha384: CuSha384Digest::from_bytes(&manifest_bytes),
+        signatures: vec![
+            d1.sign_raw(&manifest_bytes, CuVerificationPolicy::HybridRequired)
+                .unwrap(),
+        ],
+    };
+    fs::write(
+        dir.join(MANIFEST_COSIGS_FILE),
+        serde_json::to_string_pretty(&dup_cosigs).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        CuVerifiedDeploymentBundle::verify(&dir, verified_store, CuBundleVerifyParams::default())
+            .is_err()
+    );
+    fs::remove_file(dir.join(MANIFEST_COSIGS_FILE)).unwrap();
+
+    // Wrong-role co-signer (Audit key) fails verification.
+    cosign_deployment_bundle(&dir, &audit).unwrap();
+    assert!(
+        CuVerifiedDeploymentBundle::verify(&dir, verified_store, CuBundleVerifyParams::default())
+            .is_err()
+    );
+    fs::remove_file(dir.join(MANIFEST_COSIGS_FILE)).unwrap();
+
+    // Valid co-signature from d2 completes 2-of-3 quorum!
+    assert_eq!(cosign_deployment_bundle(&dir, &d2).unwrap(), 2);
+    let verified_bundle =
+        CuVerifiedDeploymentBundle::verify(&dir, verified_store, CuBundleVerifyParams::default())
+            .unwrap();
+    assert_eq!(
+        verified_bundle.verified_signers(),
+        &[d1.key_id(), d2.key_id()]
+    );
+
+    // Caller demanding 3 signatures rejects 2-of-3 until d3 also co-signs.
+    assert!(
+        CuVerifiedDeploymentBundle::verify(
+            &dir,
+            verified_store,
+            CuBundleVerifyParams {
+                min_deployment_signatures: 3,
+                ..CuBundleVerifyParams::default()
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(cosign_deployment_bundle(&dir, &d3).unwrap(), 3);
+    let verified_3 = CuVerifiedDeploymentBundle::verify(
+        &dir,
+        verified_store,
+        CuBundleVerifyParams {
+            min_deployment_signatures: 3,
+            ..CuBundleVerifyParams::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(verified_3.verified_signers().len(), 3);
+
+    // Revoking d2 invalidates any bundle that carries a signature from revoked d2.
+    let mut store_d2_revoked = verified_store.clone();
+    store_d2_revoked
+        .revoke_key(d2.key_id(), "compromised")
+        .unwrap();
+    assert!(
+        CuVerifiedDeploymentBundle::verify(
+            &dir,
+            &store_d2_revoked,
+            CuBundleVerifyParams::default()
+        )
+        .is_err()
+    );
+
+    // Re-sealing the bundle clears stale manifest.sigs.json automatically!
+    write_full_bundle(&dir, &d1, 2);
+    assert!(!dir.join(MANIFEST_COSIGS_FILE).exists());
+    assert_eq!(cosign_deployment_bundle(&dir, &d3).unwrap(), 2);
+    assert!(
+        CuVerifiedDeploymentBundle::verify(
+            &dir,
+            &store_d2_revoked,
+            CuBundleVerifyParams::default()
+        )
+        .is_ok()
+    );
 }

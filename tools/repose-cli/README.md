@@ -47,6 +47,39 @@ repose verify file --file policy.onnx --key-id <key-id> --ed25519 policy.ed25519
 repose verify audit --archive archive.json --checkpoint checkpoint.json
 ```
 
+### Optional M-of-N Quorum (Opt-In)
+
+Single-signer (`1`-of-`1`) is the default so getting started stays frictionless.
+Teams that want multi-party approval (e.g., `2`-of-`3` roots and/or `2`-of-`3`
+deployment signers such as CI + a safety reviewer) can opt in without changing
+the default workflow:
+
+```sh
+# Create a trust store requiring 2-of-3 roots and 2-of-3 deployment signers
+repose trust init \
+  --root-key r1.key.json --root-label root-1 \
+  --root-threshold 2 --deployment-threshold 2 \
+  --add-key r2.pub.json root root-2 \
+  --add-key r3.pub.json root root-3 \
+  --add-key ci.pub.json deployment ci-signer \
+  --add-key safety.pub.json deployment safety-reviewer \
+  --add-key backup.pub.json deployment backup-reviewer \
+  --out trust/trust-store.signed.json
+
+# Second root holder co-signs offline (or pass --root-cosign-key r2.key.json during init)
+repose trust cosign --store trust/trust-store.signed.json --root-key r2.key.json
+
+# Primary signer seals deployment/, second signer appends a co-signature into manifest.sigs.json
+repose bundle sign --from-project . --bump --key ci.key.json
+repose bundle cosign --dir deployment --key safety.key.json
+
+# Verify against the pinned root set (enforces both root and deployment thresholds)
+repose bundle verify \
+  --root-pub trust/r1.pub.json \
+  --root-pub trust/r2.pub.json \
+  --root-pub trust/r3.pub.json
+```
+
 ## Templates & Hardware Profiles
 
 On a server, use `cargo run` for a headless simulation. The first run installs

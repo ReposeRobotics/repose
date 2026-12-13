@@ -77,15 +77,23 @@ pub use manifest::CuDeploymentBundleBuilder;
 #[cfg(feature = "host")]
 pub use manifest::CuDeploymentManifest;
 #[cfg(feature = "host")]
+pub use manifest::CuManifestCosignatures;
+#[cfg(feature = "host")]
 pub use manifest::CuVerifiedDeploymentBundle;
 #[cfg(feature = "host")]
 pub use manifest::DEPLOYMENT_MANIFEST_SCHEMA;
+#[cfg(feature = "host")]
+pub use manifest::MANIFEST_COSIGS_FILE;
+#[cfg(feature = "host")]
+pub use manifest::MANIFEST_COSIGS_SCHEMA;
 #[cfg(feature = "host")]
 pub use manifest::MANIFEST_ED25519_FILE;
 #[cfg(feature = "host")]
 pub use manifest::MANIFEST_FILE;
 #[cfg(feature = "host")]
 pub use manifest::MANIFEST_ML_DSA_65_FILE;
+#[cfg(feature = "host")]
+pub use manifest::cosign_deployment_bundle;
 
 #[cfg(feature = "host")]
 pub use signature::CuDetachedSignature;

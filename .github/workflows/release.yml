@@ -106,3 +106,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag release-evidence/*
+
+      - name: Publish repose-cli to crates.io (when CARGO_REGISTRY_TOKEN is configured)
+        shell: bash
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
+            echo "CARGO_REGISTRY_TOKEN not configured; skipping crates.io publish for repose-cli"
+            exit 0
+          fi
+          cli_version="$(awk -F'"' '/^version = / {print $2; exit}' tools/repose-cli/Cargo.toml)"
+          if cargo info "repose-cli@${cli_version}" >/dev/null 2>&1; then
+            echo "repose-cli ${cli_version} is already published on crates.io; skipping"
+            exit 0
+          fi
+          cargo publish --allow-dirty --manifest-path tools/repose-cli/Cargo.toml

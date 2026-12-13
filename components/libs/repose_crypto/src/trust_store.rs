@@ -21,6 +21,10 @@ pub const TRUST_STORE_DOMAIN: &str = "repose.trust-store.v1";
 /// Schema version for persisted [`CuRollbackState`] files.
 pub const ROLLBACK_STATE_SCHEMA: &str = "repose.rollback-state.v1";
 
+const fn default_quorum_threshold() -> u8 {
+    1
+}
+
 /// One trusted public key entry inside a [`CuTrustStore`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -109,6 +113,12 @@ pub struct CuTrustStore {
     pub minimum_verification: CuVerificationPolicy,
     /// Minimum allowed deployment bundle anti-rollback version (`>= 1`).
     pub min_bundle_version: u64,
+    /// Minimum number of distinct active root signatures required on a [`CuSignedTrustStore`] (default `1`).
+    #[serde(default = "default_quorum_threshold")]
+    pub root_threshold: u8,
+    /// Minimum number of distinct active deployment signatures required on a deployment bundle (default `1`).
+    #[serde(default = "default_quorum_threshold")]
+    pub deployment_threshold: u8,
     /// Provisioned public keys across roles.
     pub keys: Vec<CuTrustedKey>,
     /// Revoked key identifiers (take precedence over `keys`).
@@ -129,6 +139,8 @@ impl CuTrustStore {
             store_version: 1,
             minimum_verification,
             min_bundle_version,
+            root_threshold: 1,
+            deployment_threshold: 1,
             keys: vec![CuTrustedKey {
                 key: root_key,
                 role: CuKeyRole::Root,
@@ -158,6 +170,16 @@ impl CuTrustStore {
         if self.min_bundle_version == 0 {
             return Err(CuError::from(
                 "repose-crypto: trust store min_bundle_version must be >= 1",
+            ));
+        }
+        if self.root_threshold == 0 {
+            return Err(CuError::from(
+                "repose-crypto: trust store root_threshold must be >= 1",
+            ));
+        }
+        if self.deployment_threshold == 0 {
+            return Err(CuError::from(
+                "repose-crypto: trust store deployment_threshold must be >= 1",
             ));
         }
 
@@ -195,15 +217,46 @@ impl CuTrustStore {
             }
         }
 
-        let has_active_root = self
+        let active_roots = self
             .keys
             .iter()
-            .any(|k| k.role == CuKeyRole::Root && !revoked_ids.contains(&k.key.key_id));
-        if !has_active_root {
+            .filter(|k| k.role == CuKeyRole::Root && !revoked_ids.contains(&k.key.key_id))
+            .count();
+        if active_roots < usize::from(self.root_threshold) {
             return Err(CuError::from(
-                "repose-crypto: trust store must retain at least one active root key",
+                "repose-crypto: trust store has fewer active root keys than root_threshold",
             ));
         }
+        let active_deployment = self
+            .keys
+            .iter()
+            .filter(|k| k.role == CuKeyRole::Deployment && !revoked_ids.contains(&k.key.key_id))
+            .count();
+        if self.deployment_threshold > 1
+            && active_deployment < usize::from(self.deployment_threshold)
+        {
+            return Err(CuError::from(
+                "repose-crypto: trust store has fewer active deployment keys than deployment_threshold",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Sets the M-of-N quorum threshold for root signatures (`>= 1`, `<= active root keys`).
+    pub fn set_root_threshold(&mut self, threshold: u8) -> CuResult<()> {
+        let mut updated = self.clone();
+        updated.root_threshold = threshold;
+        updated.validate()?;
+        *self = updated;
+        Ok(())
+    }
+
+    /// Sets the M-of-N quorum threshold for deployment bundle signatures (`>= 1`).
+    pub fn set_deployment_threshold(&mut self, threshold: u8) -> CuResult<()> {
+        let mut updated = self.clone();
+        updated.deployment_threshold = threshold;
+        updated.validate()?;
+        *self = updated;
         Ok(())
     }
 
@@ -364,6 +417,9 @@ impl CuTrustStore {
     }
 
     /// Signs this trust store with an offline root signing key using [`CuVerificationPolicy::HybridRequired`].
+    ///
+    /// When `root_threshold > 1`, additional root holders can attach their co-signatures
+    /// via [`CuSignedTrustStore::cosign_with_root`], or sign all at once with [`Self::sign_with_roots`].
     pub fn sign_with_root(
         &self,
         root_signing_key: &CuHybridSigningKey,
@@ -380,7 +436,30 @@ impl CuTrustStore {
         Ok(CuSignedTrustStore {
             store: self.clone(),
             root_signature: signature,
+            additional_root_signatures: Vec::new(),
         })
+    }
+
+    /// Signs this trust store with an M-of-N quorum of distinct offline root signing keys.
+    pub fn sign_with_roots(
+        &self,
+        root_signing_keys: &[&CuHybridSigningKey],
+    ) -> CuResult<CuSignedTrustStore> {
+        let Some((first, rest)) = root_signing_keys.split_first() else {
+            return Err(CuError::from(
+                "repose-crypto: at least one root signing key is required",
+            ));
+        };
+        let mut signed = self.sign_with_root(first)?;
+        for key in rest {
+            signed.cosign_with_root(key)?;
+        }
+        if 1 + signed.additional_root_signatures.len() < usize::from(self.root_threshold) {
+            return Err(CuError::from(
+                "repose-crypto: fewer root signing keys provided than root_threshold",
+            ));
+        }
+        Ok(signed)
     }
 
     /// Loads an unsigned trust store JSON file (for read-only provisioned local fixtures).
@@ -412,21 +491,70 @@ impl CuTrustStore {
 pub struct CuSignedTrustStore {
     /// Trust store body.
     pub store: CuTrustStore,
-    /// Hybrid Ed25519 + ML-DSA-65 signature from an independently pinned root key.
+    /// Primary hybrid Ed25519 + ML-DSA-65 signature from an independently pinned root key.
     pub root_signature: CuHybridSignature,
+    /// Optional additional root co-signatures for M-of-N quorum verification.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_root_signatures: Vec<CuHybridSignature>,
 }
 
 impl CuSignedTrustStore {
-    /// Verifies the root hybrid signature against `pinned_roots` and enforces
-    /// `min_store_version` (anti-rollback) before returning the validated store.
+    /// Appends a distinct offline root holder's hybrid co-signature to this trust store.
+    ///
+    /// Returns the total number of root signatures attached.
+    pub fn cosign_with_root(&mut self, root_signing_key: &CuHybridSigningKey) -> CuResult<usize> {
+        self.store.validate()?;
+        let root_id = root_signing_key.key_id();
+        let _ = self
+            .store
+            .lookup_active_key(root_id, CuKeyRole::Root, None)?;
+        if self.root_signature.key_id.ct_matches(&root_id)
+            || self
+                .additional_root_signatures
+                .iter()
+                .any(|sig| sig.key_id.ct_matches(&root_id))
+        {
+            return Err(CuError::from(
+                "repose-crypto: duplicate root signer on trust store",
+            ));
+        }
+        let payload = canonical_store_bytes(&self.store)?;
+        let sig = root_signing_key.sign_domain(
+            TRUST_STORE_DOMAIN,
+            &payload,
+            CuVerificationPolicy::HybridRequired,
+        )?;
+        self.additional_root_signatures.push(sig);
+        Ok(1 + self.additional_root_signatures.len())
+    }
+
+    /// Verifies the root hybrid signature(s) against `pinned_roots`, enforcing
+    /// `store.root_threshold` and `min_store_version` (anti-rollback).
     pub fn verify_with_roots(
         &self,
         pinned_roots: &[CuHybridVerifyingKey],
         min_store_version: u64,
     ) -> CuResult<&CuTrustStore> {
+        self.verify_with_roots_and_threshold(pinned_roots, min_store_version, 1)
+    }
+
+    /// Verifies the root hybrid signature(s) against `pinned_roots`, enforcing
+    /// `max(store.root_threshold, min_root_threshold)` distinct valid pinned root
+    /// signatures and `min_store_version` (anti-rollback).
+    pub fn verify_with_roots_and_threshold(
+        &self,
+        pinned_roots: &[CuHybridVerifyingKey],
+        min_store_version: u64,
+        min_root_threshold: u8,
+    ) -> CuResult<&CuTrustStore> {
         if pinned_roots.is_empty() {
             return Err(CuError::from(
                 "repose-crypto: at least one pinned root trust anchor is required",
+            ));
+        }
+        if min_root_threshold == 0 {
+            return Err(CuError::from(
+                "repose-crypto: min_root_threshold must be >= 1",
             ));
         }
         self.store.validate()?;
@@ -435,26 +563,43 @@ impl CuSignedTrustStore {
                 "repose-crypto: trust store version rejected by anti-rollback policy",
             ));
         }
-        let signer = pinned_roots
-            .iter()
-            .find(|root| root.key_id.ct_matches(&self.root_signature.key_id))
-            .ok_or_else(|| {
-                CuError::from(
-                    "repose-crypto: trust store is not signed by a pinned root trust anchor",
-                )
-            })?;
-        if self.store.is_revoked(signer.key_id) {
+        let required = usize::from(self.store.root_threshold.max(min_root_threshold));
+        let payload = canonical_store_bytes(&self.store)?;
+
+        let mut seen_signers = BTreeSet::new();
+        for sig in
+            core::iter::once(&self.root_signature).chain(self.additional_root_signatures.iter())
+        {
+            if !seen_signers.insert(sig.key_id) {
+                return Err(CuError::from(
+                    "repose-crypto: duplicate root signature key_id on trust store",
+                ));
+            }
+            let signer = pinned_roots
+                .iter()
+                .find(|root| root.key_id.ct_matches(&sig.key_id))
+                .ok_or_else(|| {
+                    CuError::from(
+                        "repose-crypto: trust store is not signed by a pinned root trust anchor",
+                    )
+                })?;
+            if self.store.is_revoked(signer.key_id) {
+                return Err(CuError::from(
+                    "repose-crypto: trust store root signer is revoked",
+                ));
+            }
+            signer.verify_domain(
+                TRUST_STORE_DOMAIN,
+                &payload,
+                sig,
+                CuVerificationPolicy::HybridRequired,
+            )?;
+        }
+        if seen_signers.len() < required {
             return Err(CuError::from(
-                "repose-crypto: trust store root signer is revoked",
+                "repose-crypto: trust store does not meet required root signature quorum",
             ));
         }
-        let payload = canonical_store_bytes(&self.store)?;
-        signer.verify_domain(
-            TRUST_STORE_DOMAIN,
-            &payload,
-            &self.root_signature,
-            CuVerificationPolicy::HybridRequired,
-        )?;
         Ok(&self.store)
     }
 

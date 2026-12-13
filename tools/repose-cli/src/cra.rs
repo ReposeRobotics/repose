@@ -37,7 +37,7 @@ pub fn run(args: &[String]) -> ExitCode {
 
 fn collect(args: &[String]) -> io::Result<bool> {
     let mut project = Path::new(".");
-    let mut anchor = None;
+    let mut anchors: Vec<&Path> = Vec::new();
     let mut output = None;
     let mut signing = None;
     let mut strict = false;
@@ -55,7 +55,7 @@ fn collect(args: &[String]) -> io::Result<bool> {
             "--project" => project = path()?,
             "--out" => output = Some(path()?),
             "--sign-key" => signing = Some(path()?),
-            "--root-pub" => anchor = Some(path()?),
+            "--root-pub" => anchors.push(path()?),
             "--strict" => strict = true,
             "--json" => json = true,
             _ => {
@@ -75,7 +75,12 @@ fn collect(args: &[String]) -> io::Result<bool> {
     let mut evidence = repose_audit::collect_cra(project, now)?;
     let report = &mut evidence.report;
     let local = project.join(bundle::DEFAULT_ROOT_PUB);
-    let key_path = anchor.unwrap_or(&local);
+    let supplied_anchors = !anchors.is_empty();
+    let key_paths: Vec<&Path> = if supplied_anchors {
+        anchors
+    } else {
+        vec![local.as_path()]
+    };
     let deployment = project.join(bundle::DEFAULT_BUNDLE_DIR);
     let mut integrity = Finding {
         id: "deployment",
@@ -85,19 +90,25 @@ fn collect(args: &[String]) -> io::Result<bool> {
         detail: "Provide signed deployment and trust store".into(),
         sha384: None,
     };
-    if deployment.try_exists()? || anchor.is_some() {
-        match verify(project, key_path, now) {
-            Ok((manifest, digest, root)) => {
+    if deployment.try_exists()? || supplied_anchors {
+        match verify(project, &key_paths, now) {
+            Ok((manifest, digest, root, signers)) => {
                 report.findings.push(config_drift(project, &manifest));
                 integrity.status = Status::Verified;
                 integrity.sha384 = Some(digest.to_string());
+                let signer_note = if signers > 1 {
+                    format!(", {signers} signers")
+                } else {
+                    String::new()
+                };
                 integrity.detail = format!(
-                    "{} v{}, {:?}, root {} ({})",
+                    "{} v{}, {:?}{}, root {} ({})",
                     manifest.bundle_id.escape_default(),
                     manifest.bundle_version,
                     manifest.verification_policy,
+                    signer_note,
                     root,
-                    if anchor.is_some() {
+                    if supplied_anchors {
                         "supplied"
                     } else {
                         "project-local"
@@ -111,7 +122,7 @@ fn collect(args: &[String]) -> io::Result<bool> {
         }
     }
     report.findings.push(integrity);
-    if anchor.is_none() {
+    if !supplied_anchors {
         report.findings.push(Finding {
             id: "trust-anchor",
             reference: "Annex I Part I (2)(f)",
@@ -128,9 +139,12 @@ fn collect(args: &[String]) -> io::Result<bool> {
             let key = crypto::HybridSigningKey::load_json(path)?;
             let store =
                 crypto::SignedTrustStore::load_json(&project.join(bundle::DEFAULT_TRUST_STORE))?;
-            store
-                .verify_with_roots(&[crypto::HybridVerifyingKey::load_json(key_path)?], 1)?
-                .lookup_active_key(key.key_id(), crypto::KeyRole::Audit, Some(now))?;
+            let roots = load_root_keys(&key_paths)?;
+            store.verify_with_roots(&roots, 1)?.lookup_active_key(
+                key.key_id(),
+                crypto::KeyRole::Audit,
+                Some(now),
+            )?;
             Some(key)
         } else {
             None
@@ -224,28 +238,40 @@ fn config_drift(project: &Path, manifest: &crypto::DeploymentManifest) -> Findin
     result
 }
 
+fn load_root_keys(anchors: &[&Path]) -> io::Result<Vec<crypto::HybridVerifyingKey>> {
+    anchors
+        .iter()
+        .map(|path| crypto::HybridVerifyingKey::load_json(path))
+        .collect()
+}
+
 fn verify(
     project: &Path,
-    anchor: &Path,
+    anchors: &[&Path],
     now: u64,
 ) -> io::Result<(
     crypto::DeploymentManifest,
     crypto::Sha384Digest,
     crypto::KeyId,
+    usize,
 )> {
-    let key = crypto::HybridVerifyingKey::load_json(anchor)?;
-    let root = key.key_id;
+    let keys = load_root_keys(anchors)?;
+    let primary_root = keys
+        .first()
+        .ok_or_else(|| io::Error::other("missing root public key"))?
+        .key_id;
     let signed = crypto::SignedTrustStore::load_json(&project.join(bundle::DEFAULT_TRUST_STORE))?;
-    let store = signed.verify_with_roots(&[key], 1)?;
-    let (manifest, digest) = crypto::verify_deployment_directory(
+    let store = signed.verify_with_roots(&keys, 1)?;
+    let (manifest, digest, signers) = crypto::verify_deployment_directory(
         &project.join(bundle::DEFAULT_BUNDLE_DIR),
         store,
         &crypto::VerifyBundleOptions {
             min_bundle_version: 1,
+            min_deployment_signatures: 1,
             now_unix_s: Some(now),
             allow_extra_files: false,
             max_artifact_bytes: crypto::DEFAULT_MAX_ARTIFACT_BYTES,
         },
     )?;
-    Ok((manifest, digest, root))
+    Ok((manifest, digest, primary_root, signers))
 }

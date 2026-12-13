@@ -46,8 +46,12 @@ may be breaking.
     on `v0.*` release branches.
   - Upgraded `.github/workflows/release.yml` to attach CycloneDX 1.6 SBOMs,
     CRA evidence reports, `cargo-audit` output, `SHA384SUMS.txt`, optional
-    hybrid Ed25519 + ML-DSA-65 signatures, and GitHub Build Provenance
-    Attestations to every tagged release.
+    hybrid Ed25519 + ML-DSA-65 signatures, GitHub Build Provenance
+    Attestations, and automatic `repose-cli` crates.io publishing (when
+    `CARGO_REGISTRY_TOKEN` is configured) to every tagged release.
+- `repose-cli` `0.2.0`: prepared for crates.io release with post-quantum signed
+  `deployment/` bundles, trust-store management, optional M-of-N quorum, and
+  offline CRA evidence collection (`repose audit`).
 - `repose audit` and `repose audit cra` collect offline CRA readiness evidence,
   check deployment signatures and configuration drift, and export a JSON
   report with a CycloneDX lockfile inventory. Use `--strict` to flag missing
@@ -83,12 +87,23 @@ may be breaking.
     `CuSignedEnvelope<T>`.
   - **Offline CLI (`repose-crypto` binary) & `repose` CLI (`tools/repose-cli`):**
     folded post-quantum keygen, trust-store init/rotation/revocation/verification,
-    signed `deployment/` bundle init/sign/verify, detached file sign/verify, and
-    audit archive verification directly into `repose` (`repose new` now creates a
-    root-signed `trust/` store, gitignored `.repose/keys/`, and hybrid-signed
-    `deployment/` bundle by default; pass `--no-bundle` to skip; `repose bundle
-    verify` and `repose bundle sign --from-project . --bump` work with zero-flag
-    project defaults), wire-compatible with `repose-crypto`.
+    signed `deployment/` bundle init/sign/cosign/verify, detached file
+    sign/verify, and audit archive verification directly into `repose` (`repose
+    new` now creates a root-signed `trust/` store, gitignored `.repose/keys/`,
+    and hybrid-signed `deployment/` bundle by default; pass `--no-bundle` to
+    skip; `repose bundle verify` and `repose bundle sign --from-project .
+    --bump` work with zero-flag project defaults), wire-compatible with
+    `repose-crypto`.
+  - **Optional M-of-N quorum signatures (opt-in, default `1`-of-`1`):**
+    `CuTrustStore::root_threshold` and `deployment_threshold` (both default `1`),
+    `CuSignedTrustStore::additional_root_signatures` / `cosign_with_root` /
+    `verify_with_roots_and_threshold`, `CuManifestCosignatures`
+    (`deployment/manifest.sigs.json`, omitted unless co-signed),
+    `cosign_deployment_bundle`, `CuBundleVerifyParams::min_deployment_signatures`,
+    `CuVerifiedDeploymentBundle::verified_signers()`, and matching `trust cosign`
+    / `bundle cosign` / `--root-threshold` / `--deployment-threshold` / repeated
+    `--root-pub` / `--min-root-threshold` / `--min-signatures` flags across both
+    `repose` and `repose-crypto` CLIs.
 - `repose-policy-rl`: backed by `repose-crypto` (removing duplicated crypto
   code) and extended with `from_params_with_trust_store` and
   `from_verified_bundle` constructors on `CuPolicyTask` and `CuChunkPolicyTask`

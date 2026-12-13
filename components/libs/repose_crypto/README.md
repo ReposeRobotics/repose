@@ -33,6 +33,7 @@ deployment/
 ├── manifest.json
 ├── manifest.ed25519
 ├── manifest.ml-dsa-65
+├── manifest.sigs.json       # optional: present only when co-signed for M-of-N quorum
 ├── copperconfig.ron
 ├── robot.urdf
 ├── robot.srdf
@@ -66,6 +67,24 @@ let config_bytes = bundle.read_verified_artifact(repose_crypto::CuBundleArtifact
 # Ok(())
 # }
 ```
+
+## Optional M-of-N Quorum Signatures (Opt-In)
+
+By default, trust stores and deployment bundles require `1`-of-`1` signatures
+(`root_threshold = 1`, `deployment_threshold = 1`), and `manifest.sigs.json` is
+omitted. Teams that want defense-in-depth against a single compromised laptop or
+CI runner can opt into M-of-N quorum signing for root updates, deployment
+bundles, or both:
+
+- Set `root_threshold` (`--root-threshold <m>`) and/or `deployment_threshold`
+  (`--deployment-threshold <m>`) when creating or rotating a `CuTrustStore`.
+- Collect distinct offline root co-signatures with `CuSignedTrustStore::cosign_with_root`
+  (or `repose trust cosign` / `repose-crypto trust-cosign`) and verify against all
+  pinned root public keys with `verify_with_roots_and_threshold`.
+- Collect distinct deployment co-signatures into `deployment/manifest.sigs.json`
+  with `cosign_deployment_bundle` (or `repose bundle cosign` /
+  `repose-crypto bundle-cosign`); duplicate, revoked, or wrong-role signers are
+  rejected, and re-sealing clears stale co-signatures automatically.
 
 ## Offline Tooling CLI (`repose` and `repose-crypto`)
 

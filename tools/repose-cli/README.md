@@ -136,3 +136,11 @@ The `repose-cli` package also exposes the `repose_audit` Rust library.
 `collect_cra(project, unix_seconds)` collects document and dependency evidence.
 The CLI adds trust-store and bundle verification, configuration comparison,
 export and signing.
+
+## GitHub Actions CI Integration
+
+Downstream robot apps can call Repose's reusable CI workflow
+(`ReposeRobotics/repose/.github/workflows/repose-project-ci.yml@v0.11`) to run
+`cargo test`, `cargo audit`, `repose bundle verify`, and `repose audit cra` with
+CycloneDX 1.6 SBOM artifacts and optional post-quantum report signing. See
+[`docs/ci-pipeline.md`](../../docs/ci-pipeline.md) for inputs and secrets.

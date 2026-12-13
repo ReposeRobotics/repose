@@ -12,7 +12,6 @@ use ml_dsa::EncodedVerifyingKey;
 use ml_dsa::Keypair as _;
 use ml_dsa::MlDsa65;
 use ml_dsa::Signature as MlDsaSignature;
-use ml_dsa::Signer as _;
 use ml_dsa::SigningKey as MlDsaSigningKey;
 use ml_dsa::Verifier as _;
 use ml_dsa::VerifyingKey as MlDsaVerifyingKey;

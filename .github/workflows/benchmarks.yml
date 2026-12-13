@@ -34,6 +34,8 @@ on:
       - '.github/workflows/cflite_*.yml'
       - '.github/workflows/codspeed.yml'
       - '.github/workflows/ci.yml'
+      - '.github/workflows/security-cra.yml'
+      - '.github/workflows/repose-project-ci.yml'
   workflow_dispatch:
     inputs:
       note:

@@ -7,13 +7,102 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create GitHub Release
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate workspace lockfile
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Generate CRA evidence, CycloneDX 1.6 SBOM, and SHA-384 checksums
+        shell: bash
+        env:
+          REPOSE_AUDIT_KEY_JSON: ${{ secrets.REPOSE_AUDIT_KEY_JSON }}
+          REPOSE_TRUST_STORE_JSON: ${{ secrets.REPOSE_TRUST_STORE_JSON }}
+          REPOSE_ROOT_PUB_JSON: ${{ secrets.REPOSE_ROOT_PUB_JSON }}
+        run: |
+          set -euo pipefail
+          mkdir -p compliance/cra
+          cargo audit --json > compliance/cra/cargo-audit.json || true
+
+          cargo build --release --manifest-path tools/repose-cli/Cargo.toml
+          repose_bin="./tools/repose-cli/target/release/repose"
+
+          rm -rf release-evidence
+          rc=0
+          "$repose_bin" audit cra --project . --out release-evidence || rc=$?
+          if [ "$rc" = "1" ]; then
+            exit 1
+          fi
+
+          cp compliance/cra/cargo-audit.json release-evidence/cargo-audit.json
+
+          key_file=""
+          root_pub_file=""
+          store_file=""
+          cleanup() {
+            rm -f "$key_file" "$root_pub_file" "$store_file"
+          }
+          trap cleanup EXIT
+
+          if [ -n "$REPOSE_AUDIT_KEY_JSON" ] && [ -n "$REPOSE_TRUST_STORE_JSON" ] && [ -n "$REPOSE_ROOT_PUB_JSON" ]; then
+            umask 077
+            key_file="$RUNNER_TEMP/release-audit.key.json"
+            root_pub_file="$RUNNER_TEMP/release-root.pub.json"
+            store_file="$RUNNER_TEMP/release-trust-store.signed.json"
+            printf '%s' "$REPOSE_AUDIT_KEY_JSON" > "$key_file"
+            printf '%s' "$REPOSE_ROOT_PUB_JSON" > "$root_pub_file"
+            printf '%s' "$REPOSE_TRUST_STORE_JSON" > "$store_file"
+
+            sign_out="$("$repose_bin" sign \
+              --file release-evidence/report.json \
+              --key "$key_file" \
+              --out-ed25519 release-evidence/report.ed25519 \
+              --out-mldsa65 release-evidence/report.ml-dsa-65)"
+            audit_key_id="$(printf '%s\n' "$sign_out" | sed -n 's/.*key_id=\([0-9a-fA-F]*\).*/\1/p')"
+
+            "$repose_bin" verify file \
+              --role audit \
+              --key-id "$audit_key_id" \
+              --store "$store_file" \
+              --root-pub "$root_pub_file" \
+              --file release-evidence/report.json \
+              --ed25519 release-evidence/report.ed25519 \
+              --mldsa65 release-evidence/report.ml-dsa-65
+          fi
+
+          python3 .github/scripts/cra_ci_summary.py \
+            --report release-evidence/report.json \
+            --sbom release-evidence/sbom.cdx.json \
+            --cargo-audit workspace=release-evidence/cargo-audit.json \
+            --summary-out "$GITHUB_STEP_SUMMARY"
+
+          (
+            cd release-evidence
+            sha384sum -- * > SHA384SUMS.txt
+          )
+
+      - name: Attest release evidence provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-evidence/sbom.cdx.json
+            release-evidence/report.json
+            release-evidence/SHA384SUMS.txt
+
+      - name: Create GitHub Release with SBOM and CRA evidence
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag release-evidence/*

@@ -30,3 +30,7 @@ lockfile inventory covers the shipped product, including non-Rust components.
 A project-local root establishes internal consistency only. A successful
 report signature authenticates the findings, including failures.
 Use `repose verify audit` separately for Copper log archives.
+
+For GitHub Actions, call the reusable workflow
+`ReposeRobotics/repose/.github/workflows/repose-project-ci.yml@v0.11` (see
+`docs/ci-pipeline.md`) or run `just security-ci` in the Repose workspace.

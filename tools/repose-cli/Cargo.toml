@@ -2,15 +2,24 @@
 name = "repose-cli"
 version = "0.1.1"
 edition = "2024"
-description = "Create a Repose robot application with a simulated SO-ARM100 or a hardware bridge"
+description = "Create a Repose robot application and manage post-quantum signed deployment bundles and trust stores"
 license = "Apache-2.0"
 repository = "https://github.com/ReposeRobotics/repose"
 homepage = "https://getrepose.dev/get-started"
 
 [dependencies]
+ed25519-dalek = { version = "2.2", features = ["zeroize"] }
+getrandom = "0.4"
+hex = { version = "0.4", features = ["serde"] }
 liquid = "0.26.11"
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc", "zeroize"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+subtle = "2"
 tempfile = "3"
 toml = { version = "1", default-features = false, features = ["parse", "std", "serde"] }
+zeroize = { version = "1.9", features = ["derive"] }
 
 [[bin]]
 name = "repose"

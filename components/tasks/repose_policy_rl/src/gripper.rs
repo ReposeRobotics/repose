@@ -199,7 +199,11 @@ mod tests {
     fn act(value: f32, status: CuPolicyStatus) -> Option<CuPolicyAction<7>> {
         let mut values = [0.0; 7];
         values[6] = value;
-        Some(CuPolicyAction { values, status })
+        Some(CuPolicyAction {
+            model_identity: None,
+            values,
+            status,
+        })
     }
 
     #[test]
@@ -239,6 +243,7 @@ mod tests {
             CuGripperActionTask::<1>::from_params(CuGripperActionParams::default()).unwrap();
         let one = |v: f32| {
             Some(CuPolicyAction {
+                model_identity: None,
                 values: [v],
                 status: CuPolicyStatus::Fresh,
             })

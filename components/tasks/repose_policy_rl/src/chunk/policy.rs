@@ -66,8 +66,106 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuChunkPolicyTask<OBS, 
             ));
         }
         params.validate()?;
-        let backend =
-            CuPolicyBackend::load_chunk(Path::new(&params.model), OBS, H, ACT, params.model_hash)?;
+        let backend = CuPolicyBackend::load_chunk(
+            Path::new(&params.model),
+            OBS,
+            H,
+            ACT,
+            crate::provenance::ModelChecks {
+                pin: params.model_hash,
+                limit: params.max_model_bytes,
+                signature: params.model_signature.as_ref(),
+                verification: params.model_verification,
+                ml_dsa: params.ml_dsa_signature.as_ref(),
+                signer_key_id: params.signer_key_id,
+                trust_store: None,
+            },
+        )?;
+        Ok(Self {
+            params,
+            backend,
+            cycle: 0,
+            last_status: CuPolicyStatus::Idle,
+        })
+    }
+
+    /// Creates a chunked policy task verified against an independently provisioned
+    /// [`repose_crypto::CuTrustStore`].
+    pub fn from_params_with_trust_store(
+        params: CuChunkPolicyParams,
+        trust_store: &repose_crypto::CuTrustStore,
+        now_unix_s: Option<u64>,
+    ) -> CuResult<Self> {
+        if H == 0 {
+            return Err(CuError::from(
+                "repose-policy-rl: chunk horizon H must be at least 1",
+            ));
+        }
+        if ACT == 0 {
+            return Err(CuError::from(
+                "repose-policy-rl: action width ACT must be at least 1",
+            ));
+        }
+        params.validate()?;
+        let backend = CuPolicyBackend::load_chunk(
+            Path::new(&params.model),
+            OBS,
+            H,
+            ACT,
+            crate::provenance::ModelChecks {
+                pin: params.model_hash,
+                limit: params.max_model_bytes,
+                signature: params.model_signature.as_ref(),
+                verification: params.model_verification,
+                ml_dsa: params.ml_dsa_signature.as_ref(),
+                signer_key_id: params.signer_key_id,
+                trust_store: Some((trust_store, now_unix_s)),
+            },
+        )?;
+        Ok(Self {
+            params,
+            backend,
+            cycle: 0,
+            last_status: CuPolicyStatus::Idle,
+        })
+    }
+
+    /// Creates a chunked policy task directly from a [`repose_crypto::CuVerifiedDeploymentBundle`].
+    pub fn from_verified_bundle(
+        mut params: CuChunkPolicyParams,
+        bundle: &repose_crypto::CuVerifiedDeploymentBundle,
+    ) -> CuResult<Self> {
+        if H == 0 {
+            return Err(CuError::from(
+                "repose-policy-rl: chunk horizon H must be at least 1",
+            ));
+        }
+        if ACT == 0 {
+            return Err(CuError::from(
+                "repose-policy-rl: action width ACT must be at least 1",
+            ));
+        }
+        let (bytes, identity) = crate::provenance::read_model_from_bundle(
+            bundle,
+            &params.model,
+            params.model_hash,
+            params.model_verification,
+            params.max_model_bytes,
+        )?;
+        if params.model.is_empty()
+            && let Some(artifact) = bundle
+                .manifest()
+                .artifact_of_kind(repose_crypto::CuBundleArtifactKind::PolicyOnnx)
+        {
+            params.model = artifact.path.clone();
+        }
+        params.model_verification = crate::CuModelVerification::HashOnly;
+        params.model_signature = None;
+        params.ml_dsa_signature = None;
+        params.validate()?;
+        params.model_verification = identity.verification;
+        params.signer_key_id = identity.signer_key_id;
+        let backend = CuPolicyBackend::load_chunk_verified(bytes, identity, OBS, H, ACT)?;
         Ok(Self {
             params,
             backend,
@@ -80,17 +178,29 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuChunkPolicyTask<OBS, 
     pub fn params(&self) -> &CuChunkPolicyParams {
         &self.params
     }
+
+    /// Verified file identity and exporter-declared metadata.
+    pub fn model_metadata(&self) -> &crate::CuModelMetadata {
+        &self.backend.metadata
+    }
 }
 
 impl<const OBS: usize, const H: usize, const ACT: usize> Freezable
     for CuChunkPolicyTask<OBS, H, ACT>
 {
     fn freeze<E: Encoder>(&self, encoder: &mut E) -> Result<(), EncodeError> {
+        Encode::encode(&self.backend.metadata.identity, encoder)?;
         Encode::encode(&self.cycle, encoder)?;
         Encode::encode(&self.last_status, encoder)
     }
 
     fn thaw<D: Decoder>(&mut self, decoder: &mut D) -> Result<(), DecodeError> {
+        let identity: crate::CuModelIdentity = Decode::decode(decoder)?;
+        if !self.backend.metadata.identity.ct_matches(&identity) {
+            return Err(DecodeError::Other(
+                "repose-policy-rl: keyframe model identity or verification mismatch",
+            ));
+        }
         self.cycle = Decode::decode(decoder)?;
         self.last_status = Decode::decode(decoder)?;
         Ok(())
@@ -124,7 +234,10 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuTask for CuChunkPolic
         let Some(observation) = input.payload() else {
             self.last_status = CuPolicyStatus::Idle;
             self.cycle = 0;
-            output.set_payload(CuPolicyActionChunk::default());
+            output.set_payload(CuPolicyActionChunk {
+                model_identity: Some(self.backend.metadata.identity),
+                ..Default::default()
+            });
             return Ok(());
         };
 
@@ -179,7 +292,11 @@ impl<const OBS: usize, const H: usize, const ACT: usize> CuTask for CuChunkPolic
         };
 
         self.last_status = status;
-        output.set_payload(CuPolicyActionChunk { values, status });
+        output.set_payload(CuPolicyActionChunk {
+            model_identity: Some(self.backend.metadata.identity),
+            values,
+            status,
+        });
         Ok(())
     }
 }

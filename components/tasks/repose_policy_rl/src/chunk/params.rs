@@ -136,7 +136,7 @@ impl CuActionChunkParams {
 /// ```ron
 /// config: {
 ///     "model": "act_policy.onnx",
-///     "model_hash": 1234567890,
+///     "model_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 ///     "decimation": 1,
 ///     "max_observation_abs": 10.0,
 ///     "observation_bound_policy": "clamp",
@@ -150,10 +150,24 @@ pub struct CuChunkPolicyParams {
     /// ONNX model path, resolved relative to the process working directory.
     /// Required: an empty path is rejected by [`Self::validate`].
     pub model: String,
-    /// Optional FNV-1a 64-bit hash of the model file bytes. When set, a
-    /// mismatch is a startup error, so a replay with a different model file
-    /// fails instead of silently diverging.
-    pub model_hash: Option<u64>,
+    /// Optional trusted SHA-384 pin (96 hex digits). Every load computes and logs the digest.
+    #[serde(default)]
+    pub model_hash: Option<crate::CuModelHash>,
+    /// Maximum regular file size in bytes (default 256 MiB).
+    #[serde(default = "crate::provenance::default_max_model_bytes")]
+    pub max_model_bytes: u64,
+    /// Required signature checks. Defaults to hash_only.
+    #[serde(default)]
+    pub model_verification: crate::CuModelVerification,
+    /// Detached Ed25519 signature for ed25519 or hybrid_required.
+    #[serde(default)]
+    pub model_signature: Option<crate::CuModelSignature>,
+    /// Detached ML-DSA-65 signature for hybrid_required.
+    #[serde(default)]
+    pub ml_dsa_signature: Option<crate::CuModelSignature>,
+    /// Optional trusted signer key identifier when verifying against a [`repose_crypto::CuTrustStore`].
+    #[serde(default)]
+    pub signer_key_id: Option<repose_crypto::CuKeyId>,
     /// Infer a new chunk every `decimation`-th cycle and emit
     /// [`CuPolicyStatus::Held`] on the cycles in between. Counts cycles, not
     /// wall time, so replay is cycle-exact. Defaults to `1`.
@@ -181,6 +195,11 @@ impl Default for CuChunkPolicyParams {
         Self {
             model: String::new(),
             model_hash: None,
+            max_model_bytes: crate::provenance::default_max_model_bytes(),
+            model_signature: None,
+            model_verification: Default::default(),
+            ml_dsa_signature: None,
+            signer_key_id: None,
             decimation: default_decimation(),
             max_observation_abs: None,
             observation_bound_policy: CuBoundPolicy::default(),
@@ -193,6 +212,12 @@ impl Default for CuChunkPolicyParams {
 impl CuChunkPolicyParams {
     /// Checks the model path, decimation, and optional observation/action bounds.
     pub fn validate(&self) -> CuResult<()> {
+        crate::provenance::validate_limit(self.max_model_bytes)?;
+        crate::provenance::validate_verification_inputs(
+            self.model_verification,
+            self.model_signature.as_ref(),
+            self.ml_dsa_signature.as_ref(),
+        )?;
         if self.model.is_empty() {
             return Err(CuError::from(
                 "repose-policy-rl: missing required 'model' path",

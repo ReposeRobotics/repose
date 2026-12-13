@@ -1,0 +1,64 @@
+[package]
+name = "repose-crypto"
+description = "Post-quantum hybrid cryptography (SHA-384, Ed25519 + ML-DSA-65), trust anchors, signed deployment bundles, and tamper-evident black-box hash chains for copper-rs"
+version.workspace = true
+publish.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+keywords.workspace = true
+categories.workspace = true
+repository.workspace = true
+readme = "README.md"
+
+[package.metadata.copper]
+kind = "lib"
+domains = ["security/cryptography", "safety"]
+environments = ["host", "embedded"]
+
+[dependencies]
+bincode = { workspace = true }
+cu29 = { workspace = true }
+hex = { version = "0.4", default-features = false, features = ["alloc", "serde"] }
+serde = { workspace = true }
+sha2 = { version = "0.10", default-features = false }
+subtle = { version = "2", default-features = false }
+
+ed25519-dalek = { version = "2.2", optional = true, features = ["zeroize"] }
+getrandom = { version = "0.4", optional = true }
+ml-dsa = { version = "0.1.3", optional = true, default-features = false, features = ["alloc", "zeroize"] }
+serde_json = { version = "1.0", optional = true }
+zeroize = { version = "1.9", optional = true, features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[bin]]
+name = "repose-crypto"
+path = "src/bin/repose_crypto.rs"
+required-features = ["host"]
+
+[[test]]
+name = "integration"
+required-features = ["host"]
+
+[features]
+default = ["std"]
+# Host-side signature verification, offline signing, trust stores, bundles, and JSON envelopes
+# without pulling `cu29/std` into workspace `--no-default-features` builds.
+host = [
+  "sha2/std",
+  "hex/std",
+  "dep:ed25519-dalek",
+  "dep:getrandom",
+  "dep:ml-dsa",
+  "dep:serde_json",
+  "dep:zeroize",
+]
+std = [
+  "host",
+  "cu29/std",
+  "bincode/std",
+  "serde/std",
+]

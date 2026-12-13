@@ -12,6 +12,7 @@
 //! |---|---|---|
 //! | [`kinematics`] | `repose-kinematics` | Serial chains, FK, Jacobians, IK, servoing, joint-state payloads |
 //! | [`collision`] | `repose-collision` | Capsule/sphere robot models, planning scenes, collision checks |
+//! | [`crypto`] | `repose-crypto` | Post-quantum hybrid signatures (Ed25519 + ML-DSA-65), trust stores, signed deployment bundles, black-box hash chains |
 //! | [`robot_description`] | `repose-robot-description` | URDF/SRDF import into fixed-size models (`std`) |
 //! | [`robot_interface`] | `repose-robot-interface` | Vendor-neutral robot bridge contract: session commands, session state, `CuSessionTracker` |
 //! | [`trajectory`] | `repose-trajectory` | Trajectory timing, interpolation, following, classical/policy setpoint mux |
@@ -31,6 +32,7 @@
 
 pub use repose_collision as collision;
 pub use repose_controller as controller;
+pub use repose_crypto as crypto;
 pub use repose_io as io;
 pub use repose_joint_rrt_star as rrt_star;
 pub use repose_kinematics as kinematics;

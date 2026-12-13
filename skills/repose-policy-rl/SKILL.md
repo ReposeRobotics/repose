@@ -65,7 +65,8 @@ dynamic batch dimension). Anything else is a startup error.
     type: "repose_policy_rl::CuPolicyTask<18, 24, 6>",              // IN, OBS, ACT
     config: {
         "model": "policy.onnx",          // relative to the process working directory
-        "model_hash": 1234567890,        // optional FNV-1a 64 of the file; mismatch fails startup
+        "model_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", // replace with trusted SHA-384
+        "max_model_bytes": 268435456, // default 256 MiB
         "decimation": 1,                 // infer every k-th cycle, hold between
         "previous_action": true,         // append last raw action → OBS = IN + ACT
         "max_observation_abs": 10.0,     // optional positive finite bound on IN features
@@ -210,7 +211,39 @@ Action tasks read **disjoint** slices of one action via `offset`
   `execution_horizon` set when running an asynchronous VLA source, controller
   `tracking_error_limit` and `state_timeout` set, simulation first.
 - **Replay:** decimation and chunk stepping count cycles; pin `model_hash` so a
-  replay with a different model file fails instead of diverging.
+  replay with a different model file fails at startup. Use the 96 hex digits
+  from `shasum -a 384 policy.onnx`. Both tasks always compute SHA-384 and
+  publish it on every action or chunk, including idle and fault cycles.
+  Thaw rejects a mismatched model even without a configured pin. The chunk
+  buffer drops old predictions on model changes. Feed logged actions to
+  `CuCycleSample::with_policy_action` for incident and scorecard provenance.
+- **Verification:** both tasks require self-contained ONNX files. Set
+  `model_verification` in trusted configuration. The default `"hash_only"`
+  checks a configured pin and accepts no signatures. `"ed25519"` requires
+  `model_signature` alone. `"hybrid_required"` requires both entries below.
+  Missing or extra signatures fail startup. Protect the policy and public
+  keys separately from the model. The digest alone cannot authenticate origin.
+  Sign the exact file bytes independently with Ed25519 and pure ML-DSA-65
+  (empty context). Encode raw keys and signatures in hex without prefixes.
+  Replace the placeholders in this RON fragment.
+
+  ```ron
+  "model_verification": "hybrid_required",
+  "model_signature": (public_key: "<64 hex digits>", signature: "<128 hex digits>"),
+  "ml_dsa_signature": (public_key: "<3904 hex digits>", signature: "<6618 hex digits>"),
+  ```
+
+  Each `model_identity` (`repose_crypto::CuArtifactIdentity`) carries `sha384`,
+  the successful `verification` policy, and optional trusted `signer_key_id`.
+  Thaw rejects policy or signer changes. For production deployments, avoid
+  accepting verification keys from untrusted RON alone: verify against a
+  root-signed `repose_crypto::CuTrustStore` with `from_params_with_trust_store`,
+  or load the model directly from a signed `deployment/` bundle with
+  `from_verified_bundle` (see `repose-crypto`). Incident reports and scorecards
+  distinguish recorded verification from a configured pin alone.
+  RustCrypto's `ml-dsa` implementation reports no independent audit.
+  `model_metadata()` exposes the
+  digest, exporter, IR/model versions, domain, opsets and custom properties.
 - **Allocation:** ONNX inference via tract allocates (~14 allocations per
   inference cycle, measured); `CuActionChunkTask` and all action/observation
   tasks allocate zero bytes on the hot path. Keep ONNX tasks on a host target.

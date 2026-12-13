@@ -21,6 +21,7 @@ environments = ["host"]
 bincode = { workspace = true }
 cu29 = { workspace = true }
 repose-collision = { version = "0.11.0", path = "../repose_collision", default-features = false }
+repose-crypto = { version = "0.11.0", path = "../repose_crypto", default-features = false, features = ["host"] }
 repose-controller = { version = "0.11.0", path = "../../tasks/repose_controller", default-features = false }
 repose-kinematics = { version = "0.11.0", path = "../repose_kinematics", default-features = false }
 repose-policy-rl = { version = "0.11.0", path = "../../tasks/repose_policy_rl", default-features = false }
@@ -35,6 +36,7 @@ std = [
   "cu29/std",
   "repose-kinematics/std",
   "repose-collision/std",
+  "repose-crypto/std",
   "repose-trajectory/std",
   "repose-controller/std",
   "repose-policy-rl/std",

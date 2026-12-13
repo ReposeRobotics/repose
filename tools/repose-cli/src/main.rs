@@ -1,27 +1,43 @@
-//! `repose new <name>`: create a robot app from the repose-bridges template.
-//!
-//! The template (and the bridges it depends on) lives in
-//! `ReposeRobotics/repose-bridges`; this command only checks prerequisites and
-//! renders the selected profile from the requested Git branch.
+//! `repose` CLI: create Repose robot apps and manage post-quantum signed deployment
+//! bundles, root-signed trust stores, detached file signatures, and audit verification.
 
+mod bundle;
+mod crypto;
 mod template;
 
 use std::env;
 use std::io;
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::Command;
+use std::process::ExitCode;
 
 const TEMPLATE_REPO: &str = "https://github.com/ReposeRobotics/repose-bridges.git";
 const TEMPLATE_PATH: &str = "templates/robot-app";
 const ROBOTS: [&str; 3] = ["so_arm", "ur5e", "igus_rebel"];
 const USAGE: &str = "\
-Usage: repose new <project_name> [--robot <robot>] [--branch <branch>]
+Usage: repose <command> [options]
 
-Creates a robot app in a new directory from the repose-bridges template.
+Commands:
+  new     Create a robot app from the repose-bridges template (with a signed PQ bundle by default)
+  bundle  Initialize, sign, or verify a post-quantum deployment/ bundle
+  trust   Initialize, rotate, revoke, or verify a root-signed trust store
+  keygen  Generate an offline hybrid Ed25519 + ML-DSA-65 keypair
+  sign    Create detached Ed25519 + ML-DSA-65 signatures for a file
+  verify  Verify a deployment bundle, trust store, detached file signature, or audit archive
+
+Run `repose <command> --help` for command options.";
+
+const NEW_USAGE: &str = "\
+Usage: repose new <project_name> [--robot <robot>] [--branch <branch>] [--no-bundle]
+
+Creates a robot app in a new directory from the repose-bridges template and
+initializes a post-quantum (Ed25519 + ML-DSA-65) trust store and signed
+deployment/ bundle by default.
 
 Options:
   --robot <robot>    so_arm (default, simulated SO-ARM100), ur5e, igus_rebel
   --branch <branch>  template branch to use (default: master)
+  --no-bundle        skip initializing trust/ and signed deployment/ bundle
 
 With so_arm, `cd <project_name> && cargo run` starts the MuJoCo simulator for
 you. ur5e and igus_rebel can move real hardware.";
@@ -30,6 +46,7 @@ struct NewArgs {
     name: String,
     robot: String,
     branch: String,
+    init_bundle: bool,
 }
 
 fn main() -> ExitCode {
@@ -44,10 +61,15 @@ fn main() -> ExitCode {
             };
         }
         Some("new") if args[1..].iter().any(|a| a == "-h" || a == "--help") => {
-            println!("{USAGE}");
+            println!("{NEW_USAGE}");
             return ExitCode::SUCCESS;
         }
         Some("new") => parse_new(&args[1..]).and_then(|args| create(&args)),
+        Some("bundle") => bundle::run_bundle(&args[1..]),
+        Some("trust") => bundle::run_trust(&args[1..]),
+        Some("keygen") => bundle::run_keygen(&args[1..]),
+        Some("sign") => bundle::run_sign(&args[1..]),
+        Some("verify") => bundle::run_verify(&args[1..]),
         Some(other) => Err(io::Error::other(format!(
             "unknown command `{other}`\n\n{USAGE}"
         ))),
@@ -65,6 +87,7 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
     let mut name = None;
     let mut robot = String::from("so_arm");
     let mut branch = String::from("master");
+    let mut init_bundle = true;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -78,16 +101,17 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
                     branch.clone_from(value);
                 }
             }
+            "--no-bundle" => init_bundle = false,
             flag if flag.starts_with('-') => {
                 return Err(io::Error::other(format!(
-                    "unknown option `{flag}`\n\n{USAGE}"
+                    "unknown option `{flag}`\n\n{NEW_USAGE}"
                 )));
             }
-            _ if name.is_some() => return Err(io::Error::other(USAGE)),
+            _ if name.is_some() => return Err(io::Error::other(NEW_USAGE)),
             _ => name = Some(arg.clone()),
         }
     }
-    let name = name.ok_or_else(|| io::Error::other(USAGE))?;
+    let name = name.ok_or_else(|| io::Error::other(NEW_USAGE))?;
     if !ROBOTS.contains(&robot.as_str()) {
         return Err(io::Error::other(format!(
             "unknown robot `{robot}`; choose one of {}",
@@ -109,6 +133,7 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
         name,
         robot,
         branch,
+        init_bundle,
     })
 }
 
@@ -124,6 +149,14 @@ fn create(args: &NewArgs) -> io::Result<()> {
         ));
     }
     template::generate(args)?;
+    let bundle_summary = if args.init_bundle {
+        Some(bundle::init_project_bundle(
+            Path::new(&args.name),
+            &args.robot,
+        )?)
+    } else {
+        None
+    };
     println!();
     if args.robot == "so_arm" {
         println!(
@@ -138,6 +171,21 @@ fn create(args: &NewArgs) -> io::Result<()> {
             args.name
         );
         println!("Check the address in copperconfig.ron first.");
+    }
+    if let Some(summary) = bundle_summary {
+        println!();
+        println!(
+            "Signed post-quantum deployment bundle initialized in {}/deployment/ (v{}, {} artifact(s), Ed25519 + ML-DSA-65).",
+            args.name, summary.bundle_version, summary.artifact_count
+        );
+        println!("Verify:  cd {} && repose bundle verify", args.name);
+        println!(
+            "Re-sign: cd {} && repose bundle sign --from-project . --bump",
+            args.name
+        );
+        println!(
+            "Keys:    .repose/keys/ is gitignored; move root.key.json offline before production."
+        );
     }
     Ok(())
 }

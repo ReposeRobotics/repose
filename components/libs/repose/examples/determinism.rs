@@ -35,6 +35,12 @@ use repose::collision::CuCollisionShape;
 use repose::collision::CuPlanningScene;
 use repose::collision::CuSphere;
 use repose::collision::igus_rebel_collision_model;
+use repose::crypto::CuArtifactIdentity;
+use repose::crypto::CuHybridSigningKey;
+use repose::crypto::CuLogHashChain;
+use repose::crypto::CuLogSegmentHeader;
+use repose::crypto::CuSha384Digest;
+use repose::crypto::CuVerificationPolicy;
 use repose::kinematics::CuIkParams;
 use repose::kinematics::CuJointAcceleration;
 use repose::kinematics::CuJointJerk;
@@ -290,6 +296,45 @@ fn sample_quintic_1khz() -> CuResult<u64> {
     Ok(hasher.0)
 }
 
+fn crypto_hybrid_and_chain() -> CuResult<u64> {
+    let key = CuHybridSigningKey::from_seeds([0x11; 32], [0x22; 32]);
+    let vk = key.verifying_key();
+    let payload_digest = CuSha384Digest::from_bytes(b"repose-determinism-segment");
+    let model_id = CuArtifactIdentity::new(
+        CuSha384Digest::from_bytes(b"repose-determinism-model"),
+        CuVerificationPolicy::HybridRequired,
+        Some(vk.key_id),
+    );
+    let mut chain = CuLogHashChain::new();
+    let header = CuLogSegmentHeader {
+        sequence: 1,
+        prev_digest: chain.head().tip_digest,
+        payload_digest,
+        config_digest: CuSha384Digest::from_bytes(b"copperconfig.ron"),
+        robot_description_digest: CuSha384Digest::from_bytes(b"robot.urdf"),
+        build_digest: CuSha384Digest::from_bytes(b"build-provenance.json"),
+        bundle_digest: CuSha384Digest::from_bytes(b"manifest.json"),
+        model_identity: Some(model_id),
+        first_cycle: 0,
+        last_cycle: 99,
+        first_time_ns: 0,
+        last_time_ns: 1_000_000_000,
+    };
+    let chain_digest = chain.append(&header)?;
+    let sig = key.sign_domain(
+        "repose.determinism.v1",
+        chain_digest.as_bytes(),
+        CuVerificationPolicy::HybridRequired,
+    )?;
+    vk.verify_domain(
+        "repose.determinism.v1",
+        chain_digest.as_bytes(),
+        &sig,
+        CuVerificationPolicy::HybridRequired,
+    )?;
+    hash_debug(&(vk.key_id, chain_digest, sig))
+}
+
 /// Runs a scenario twice in this process and returns its hash if both runs agree.
 fn run_twice(name: &str, scenario: impl Fn() -> CuResult<u64>) -> CuResult<u64> {
     let run_a = scenario()?;
@@ -337,6 +382,10 @@ fn main() -> CuResult<()> {
         ));
     }
     scenarios.push(("sample_quintic_1khz".into(), Box::new(sample_quintic_1khz)));
+    scenarios.push((
+        "crypto_hybrid_and_chain".into(),
+        Box::new(crypto_hybrid_and_chain),
+    ));
 
     for (name, scenario) in &scenarios {
         let hash = run_twice(name, scenario)?;

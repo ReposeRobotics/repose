@@ -10,6 +10,16 @@ use repose_collision::CuMonitorTransition;
 use repose_collision::CuSceneRevision;
 use repose_controller::CuControllerStatus;
 use repose_controller::CuJointCommandPayload;
+use repose_crypto::CuBundleArtifactKind;
+use repose_crypto::CuHybridSigningKey;
+use repose_crypto::CuKeyId;
+use repose_crypto::CuKeyRole;
+use repose_crypto::CuLogChainHead;
+use repose_crypto::CuSha384Digest;
+use repose_crypto::CuSignedEnvelope;
+use repose_crypto::CuTrustStore;
+use repose_crypto::CuVerificationPolicy;
+use repose_crypto::CuVerifiedDeploymentBundle;
 use repose_kinematics::CuJointPosition;
 use repose_kinematics::CuJointStatePayload;
 use repose_kinematics::CuJointVelocity;
@@ -24,6 +34,9 @@ use repose_trajectory::CuSetpointSource;
 use repose_trajectory::CuTrajectoryFollowOutput;
 use serde::Deserialize;
 use serde::Serialize;
+
+/// Domain separation tag for hybrid-signed [`CuIncidentSummary`] envelopes.
+pub const INCIDENT_SUMMARY_DOMAIN: &str = "repose.incident-summary.v1";
 
 const DEFAULT_PRE_WINDOW_S: f64 = 3.0;
 const DEFAULT_POST_WINDOW_S: f64 = 2.0;
@@ -50,6 +63,8 @@ pub struct CuCycleSample<const N: usize> {
     pub robot_status: Option<CuRobotStatus>,
     /// Policy inference status for this cycle.
     pub policy_status: Option<CuPolicyStatus>,
+    /// Digest carried by the recorded policy action, if present.
+    pub model_identity: Option<repose_policy_rl::CuModelIdentity>,
     /// Trajectory follower / action adapter status for this cycle.
     pub follow_status: Option<CuFollowStatus>,
     /// Joint controller status for this cycle.
@@ -83,6 +98,7 @@ impl<const N: usize> CuCycleSample<N> {
             time_ns,
             robot_status: None,
             policy_status: None,
+            model_identity: None,
             follow_status: None,
             controller_status: None,
             min_clearance: None,
@@ -104,9 +120,10 @@ impl<const N: usize> CuCycleSample<N> {
         self
     }
 
-    /// Populates `policy_status` from a [`CuPolicyAction`].
+    /// Populates `policy_status` and `model_identity` from a [`CuPolicyAction`].
     pub fn with_policy_action<const A: usize>(&mut self, action: &CuPolicyAction<A>) -> &mut Self {
         self.policy_status = Some(action.status);
+        self.model_identity = action.model_identity;
         self
     }
 
@@ -238,9 +255,24 @@ pub struct CuIncidentDetectorParams {
     /// Consecutive clamped cycles required to trigger
     /// [`CuIncidentTrigger::ActionClampedBurst`] (default `10`; `0` disables).
     pub clamp_burst_cycles: usize,
-    /// Optional pinned ONNX FNV-1a model hash carried into manifests and
+    /// Optional pinned ONNX SHA-384 model hash carried into manifests and
     /// incident records for provenance.
-    pub model_hash: Option<u64>,
+    pub model_hash: Option<repose_policy_rl::CuModelHash>,
+    /// Optional SHA-384 digest of the verified deployment bundle `manifest.json`.
+    #[serde(default)]
+    pub bundle_digest: Option<CuSha384Digest>,
+    /// Optional SHA-384 digest of the active `copperconfig.ron`.
+    #[serde(default)]
+    pub config_digest: Option<CuSha384Digest>,
+    /// Optional combined SHA-384 digest of the active URDF/SRDF robot description.
+    #[serde(default)]
+    pub robot_description_digest: Option<CuSha384Digest>,
+    /// Optional SHA-384 digest of `build-provenance.json`.
+    #[serde(default)]
+    pub build_digest: Option<CuSha384Digest>,
+    /// Optional tamper-evident black-box log chain head covering this run.
+    #[serde(default)]
+    pub log_chain_head: Option<CuLogChainHead>,
 }
 
 impl Default for CuIncidentDetectorParams {
@@ -254,11 +286,40 @@ impl Default for CuIncidentDetectorParams {
             clamp_burst_cycles: DEFAULT_CLAMP_BURST_CYCLES,
             scenario_id: None,
             model_hash: None,
+            bundle_digest: None,
+            config_digest: None,
+            robot_description_digest: None,
+            build_digest: None,
+            log_chain_head: None,
         }
     }
 }
 
 impl CuIncidentDetectorParams {
+    /// Populates bundle, configuration, robot description, build provenance, and
+    /// policy model digests from a verified deployment bundle.
+    pub fn with_verified_bundle(mut self, bundle: &CuVerifiedDeploymentBundle) -> Self {
+        self.bundle_digest = Some(bundle.manifest_digest());
+        self.config_digest = bundle
+            .artifact_path_and_digest(CuBundleArtifactKind::CopperConfig)
+            .map(|(_, d)| d);
+        let desc = bundle.robot_description_digest();
+        self.robot_description_digest = (!desc.is_zero()).then_some(desc);
+        self.build_digest = bundle
+            .artifact_path_and_digest(CuBundleArtifactKind::BuildProvenance)
+            .map(|(_, d)| d);
+        if self.model_hash.is_none() {
+            self.model_hash = bundle.policy_identity().map(|id| id.sha384);
+        }
+        self
+    }
+
+    /// Attaches the final verified black-box log hash-chain head to reports produced with these params.
+    pub const fn with_log_chain_head(mut self, head: CuLogChainHead) -> Self {
+        self.log_chain_head = Some(head);
+        self
+    }
+
     /// Checks that all windows, thresholds, and limits are valid and finite.
     pub fn validate(&self) -> CuResult<()> {
         validate_non_negative_time(self.pre_window, "pre_window")?;
@@ -344,8 +405,13 @@ pub struct CuIncidentRecord {
     pub window_end_ns: u64,
     /// Latest planning scene revision observed when the episode triggered.
     pub scene_revision: Option<u64>,
-    /// Pinned model hash from [`CuIncidentDetectorParams::model_hash`].
-    pub model_hash: Option<u64>,
+    /// Signature checks observed on recorded actions, absent for configured pins alone.
+    pub model_verification: Option<repose_policy_rl::CuModelVerification>,
+    /// Trusted key identifier that authenticated the policy model, if verified against a trust store or bundle.
+    #[serde(default)]
+    pub model_signer_key_id: Option<CuKeyId>,
+    /// Observed or configured SHA-384 model identity.
+    pub model_hash: Option<repose_policy_rl::CuModelHash>,
     /// Minimum surface clearance (meters) observed during the episode.
     pub min_clearance_m: Option<f64>,
     /// Peak single-cycle joint position step (SI rad or m) during the episode.
@@ -371,8 +437,28 @@ pub struct CuIncidentSummary {
     pub total_cycles: u64,
     /// Elapsed run duration in seconds (`(last_time_ns - first_time_ns) * 1e-9`).
     pub duration_s: f64,
-    /// Pinned model hash from [`CuIncidentDetectorParams::model_hash`].
-    pub model_hash: Option<u64>,
+    /// Signature checks observed on recorded actions, absent for configured pins alone.
+    pub model_verification: Option<repose_policy_rl::CuModelVerification>,
+    /// Trusted key identifier that authenticated the policy model, if verified against a trust store or bundle.
+    #[serde(default)]
+    pub model_signer_key_id: Option<CuKeyId>,
+    /// Observed or configured SHA-384 model identity.
+    pub model_hash: Option<repose_policy_rl::CuModelHash>,
+    /// Verified deployment `manifest.json` SHA-384 digest, if run from a signed bundle.
+    #[serde(default)]
+    pub bundle_digest: Option<CuSha384Digest>,
+    /// Active `copperconfig.ron` SHA-384 digest, if recorded.
+    #[serde(default)]
+    pub config_digest: Option<CuSha384Digest>,
+    /// Active robot URDF/SRDF combined SHA-384 digest, if recorded.
+    #[serde(default)]
+    pub robot_description_digest: Option<CuSha384Digest>,
+    /// Active `build-provenance.json` SHA-384 digest, if recorded.
+    #[serde(default)]
+    pub build_digest: Option<CuSha384Digest>,
+    /// Verified black-box log hash-chain head for this run, if recorded.
+    #[serde(default)]
+    pub log_chain_head: Option<CuLogChainHead>,
     /// Number of collision-entry episodes (`CuCollisionMonitor::EnteredCollision`).
     pub collision_episodes: usize,
     /// Number of near-miss-entry episodes.
@@ -397,6 +483,33 @@ impl CuIncidentSummary {
         serde_json::to_string_pretty(self).map_err(|e| {
             CuError::new_with_cause("repose-incident: failed to serialize incident summary", e)
         })
+    }
+
+    /// Hybrid-signs this incident summary into a tamper-evident [`CuSignedEnvelope`]
+    /// using an audit signing key (`CuKeyRole::Audit`).
+    pub fn sign(
+        &self,
+        audit_key: &CuHybridSigningKey,
+        policy: CuVerificationPolicy,
+    ) -> CuResult<CuSignedEnvelope<Self>> {
+        CuSignedEnvelope::sign(INCIDENT_SUMMARY_DOMAIN, self.clone(), audit_key, policy)
+    }
+
+    /// Verifies a signed incident summary envelope against `trust_store`, enforcing
+    /// `CuKeyRole::Audit` and anti-downgrade policy floors.
+    pub fn verify_signed<'a>(
+        envelope: &'a CuSignedEnvelope<Self>,
+        trust_store: &CuTrustStore,
+        minimum_policy: CuVerificationPolicy,
+        now_unix_s: Option<u64>,
+    ) -> CuResult<&'a Self> {
+        envelope.verify(
+            INCIDENT_SUMMARY_DOMAIN,
+            CuKeyRole::Audit,
+            trust_store,
+            minimum_policy,
+            now_unix_s,
+        )
     }
 }
 
@@ -495,6 +608,9 @@ impl EpisodeFlags {
 #[derive(Debug, Clone)]
 pub struct CuIncidentDetector<const N: usize> {
     params: CuIncidentDetectorParams,
+    model_hash: Option<repose_policy_rl::CuModelHash>,
+    model_verification: Option<repose_policy_rl::CuModelVerification>,
+    model_signer_key_id: Option<CuKeyId>,
     pre_window_ns: u64,
     post_window_ns: u64,
     cooldown_ns: u64,
@@ -538,6 +654,9 @@ impl<const N: usize> CuIncidentDetector<N> {
 
     fn with_valid_params(params: CuIncidentDetectorParams) -> Self {
         Self {
+            model_hash: params.model_hash,
+            model_verification: None,
+            model_signer_key_id: None,
             pre_window_ns: to_nanos(params.pre_window),
             post_window_ns: to_nanos(params.post_window),
             cooldown_ns: to_nanos(params.cooldown),
@@ -600,7 +719,8 @@ impl<const N: usize> CuIncidentDetector<N> {
 
     /// Feeds one cycle sample into the detector.
     ///
-    /// Fails if `sample.time_ns` moves backwards relative to the previous sample.
+    /// Fails if `sample.time_ns` moves backwards relative to the previous sample
+    /// or the recorded model differs from the configured or previously observed SHA-384.
     pub fn observe(&mut self, sample: &CuCycleSample<N>) -> CuResult<()> {
         if let Some(prev_time) = self.last_time_ns
             && sample.time_ns < prev_time
@@ -610,6 +730,33 @@ impl<const N: usize> CuIncidentDetector<N> {
             ));
         }
 
+        if let Some(identity) = sample.model_identity {
+            let hash = identity.sha384;
+            if self
+                .model_verification
+                .is_some_and(|v| v != identity.verification)
+            {
+                return Err(CuError::from(
+                    "repose-incident: conflicting model verification policies",
+                ));
+            }
+            if self.model_hash.is_some_and(|expected| expected != hash) {
+                return Err(CuError::from(
+                    "repose-incident: conflicting policy model SHA-384",
+                ));
+            }
+            if self
+                .model_signer_key_id
+                .is_some_and(|expected| Some(expected) != identity.signer_key_id)
+            {
+                return Err(CuError::from(
+                    "repose-incident: conflicting policy model signer key_id",
+                ));
+            }
+            self.model_hash = Some(hash);
+            self.model_verification = Some(identity.verification);
+            self.model_signer_key_id = identity.signer_key_id;
+        }
         self.total_cycles = self.total_cycles.saturating_add(1);
         if self.first_time_ns.is_none() {
             self.first_time_ns = Some(sample.time_ns);
@@ -761,7 +908,9 @@ impl<const N: usize> CuIncidentDetector<N> {
                     window_start_ns: sample.time_ns.saturating_sub(self.pre_window_ns),
                     window_end_ns: sample.time_ns.saturating_add(self.post_window_ns),
                     scene_revision: sample.scene_revision.map(CuSceneRevision::as_u64),
-                    model_hash: self.params.model_hash,
+                    model_hash: self.model_hash,
+                    model_verification: self.model_verification,
+                    model_signer_key_id: self.model_signer_key_id,
                     min_clearance_m: cycle_clearance_m,
                     peak_position_step_si: cycle_peak_step_si,
                     event_count: triggers.len(),
@@ -824,7 +973,14 @@ impl<const N: usize> CuIncidentDetector<N> {
             scenario_id: self.params.scenario_id,
             total_cycles: self.total_cycles,
             duration_s: self.duration_s(),
-            model_hash: self.params.model_hash,
+            model_hash: self.model_hash,
+            model_verification: self.model_verification,
+            model_signer_key_id: self.model_signer_key_id,
+            bundle_digest: self.params.bundle_digest,
+            config_digest: self.params.config_digest,
+            robot_description_digest: self.params.robot_description_digest,
+            build_digest: self.params.build_digest,
+            log_chain_head: self.params.log_chain_head,
             collision_episodes: self.collision_episodes,
             near_miss_episodes: self.near_miss_episodes,
             policy_faults: self.policy_faults,
@@ -843,7 +999,14 @@ impl<const N: usize> CuIncidentDetector<N> {
             scenario_id: self.params.scenario_id,
             total_cycles: self.total_cycles,
             duration_s,
-            model_hash: self.params.model_hash,
+            model_hash: self.model_hash,
+            model_verification: self.model_verification,
+            model_signer_key_id: self.model_signer_key_id,
+            bundle_digest: self.params.bundle_digest,
+            config_digest: self.params.config_digest,
+            robot_description_digest: self.params.robot_description_digest,
+            build_digest: self.params.build_digest,
+            log_chain_head: self.params.log_chain_head,
             collision_episodes: self.collision_episodes,
             near_miss_episodes: self.near_miss_episodes,
             policy_faults: self.policy_faults,

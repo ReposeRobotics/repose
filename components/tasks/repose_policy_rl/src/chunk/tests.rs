@@ -45,6 +45,7 @@ fn fresh<const H: usize, const ACT: usize>(
     values: [[f32; ACT]; H],
 ) -> Option<CuPolicyActionChunk<H, ACT>> {
     Some(CuPolicyActionChunk {
+        model_identity: None,
         values,
         status: CuPolicyStatus::Fresh,
     })
@@ -159,6 +160,7 @@ fn replace_mode_discards_old_tail_and_respects_execution_horizon() {
     assert_eq!(
         step(&mut task, fresh([[1.0], [2.0], [3.0], [4.0]])),
         CuPolicyAction {
+            model_identity: None,
             values: [1.0],
             status: CuPolicyStatus::Fresh
         }
@@ -166,18 +168,21 @@ fn replace_mode_discards_old_tail_and_respects_execution_horizon() {
     assert_eq!(
         step(&mut task, fresh([[10.0], [20.0], [30.0], [40.0]])),
         CuPolicyAction {
+            model_identity: None,
             values: [10.0],
             status: CuPolicyStatus::Fresh
         }
     );
     // Step 2 of chunk B executes (Held upstream == no new chunk).
     let held = Some(CuPolicyActionChunk {
+        model_identity: None,
         values: [[99.0]; 4],
         status: CuPolicyStatus::Held,
     });
     assert_eq!(
         step(&mut task, held),
         CuPolicyAction {
+            model_identity: None,
             values: [20.0],
             status: CuPolicyStatus::Fresh
         }
@@ -186,6 +191,7 @@ fn replace_mode_discards_old_tail_and_respects_execution_horizon() {
     assert_eq!(
         step(&mut task, None),
         CuPolicyAction {
+            model_identity: None,
             values: [0.0],
             status: CuPolicyStatus::Idle
         }
@@ -194,6 +200,7 @@ fn replace_mode_discards_old_tail_and_respects_execution_horizon() {
     assert_eq!(
         step(&mut task, fresh([[7.0], [8.0], [9.0], [10.0]])),
         CuPolicyAction {
+            model_identity: None,
             values: [7.0],
             status: CuPolicyStatus::Fresh
         }
@@ -306,6 +313,7 @@ fn fault_and_idle_flush_buffered_horizon_immediately() {
     assert_eq!(
         step(&mut task, fresh([[1.0, 2.0], [3.0, 4.0], [f32::NAN, 6.0]])),
         CuPolicyAction {
+            model_identity: None,
             values: [0.0, 0.0],
             status: CuPolicyStatus::Fault
         }
@@ -315,6 +323,7 @@ fn fault_and_idle_flush_buffered_horizon_immediately() {
         step(
             &mut task,
             Some(CuPolicyActionChunk {
+                model_identity: None,
                 values: [[0.0; 2]; 3],
                 status: CuPolicyStatus::Held
             })
@@ -328,11 +337,13 @@ fn fault_and_idle_flush_buffered_horizon_immediately() {
         step(
             &mut task,
             Some(CuPolicyActionChunk {
+                model_identity: None,
                 values: [[0.0; 2]; 3],
                 status: CuPolicyStatus::Idle
             })
         ),
         CuPolicyAction {
+            model_identity: None,
             values: [0.0, 0.0],
             status: CuPolicyStatus::Idle
         }
@@ -348,6 +359,7 @@ fn fault_and_idle_flush_buffered_horizon_immediately() {
         step(
             &mut task,
             Some(CuPolicyActionChunk {
+                model_identity: None,
                 values: [[0.0; 2]; 3],
                 status: CuPolicyStatus::Idle
             })
@@ -474,6 +486,7 @@ fn mid_step_async_arrival_holds_current_step_and_ensembles_next() {
     assert_eq!(
         step(&mut task, fresh([[10.0], [20.0], [30.0]])),
         CuPolicyAction {
+            model_identity: None,
             values: [10.0],
             status: CuPolicyStatus::Fresh
         }
@@ -484,6 +497,7 @@ fn mid_step_async_arrival_holds_current_step_and_ensembles_next() {
     assert_eq!(
         step(&mut task, fresh([[100.0], [40.0], [50.0]])),
         CuPolicyAction {
+            model_identity: None,
             values: [10.0],
             status: CuPolicyStatus::Held
         }
@@ -492,6 +506,7 @@ fn mid_step_async_arrival_holds_current_step_and_ensembles_next() {
     assert_eq!(
         step(&mut task, None),
         CuPolicyAction {
+            model_identity: None,
             values: [10.0],
             status: CuPolicyStatus::Held
         }
@@ -500,6 +515,7 @@ fn mid_step_async_arrival_holds_current_step_and_ensembles_next() {
     assert_eq!(
         step(&mut task, None),
         CuPolicyAction {
+            model_identity: None,
             values: [30.0],
             status: CuPolicyStatus::Fresh
         }
@@ -508,4 +524,34 @@ fn mid_step_async_arrival_holds_current_step_and_ensembles_next() {
     assert_eq!(step(&mut task, None).status, CuPolicyStatus::Held);
     // Cycle 6: execution_horizon = 1 after chunk B is now reached -> Idle!
     assert_eq!(step(&mut task, None).status, CuPolicyStatus::Idle);
+}
+
+#[test]
+fn switching_models_discards_predictions_before_ensembling() {
+    let mut task = CuActionChunkTask::<2, 1>::from_params(CuActionChunkParams {
+        mode: CuActionChunkMode::TemporalEnsemble { decay: 0.0 },
+        ..Default::default()
+    })
+    .unwrap();
+    let chunk = |id, values| {
+        Some(CuPolicyActionChunk {
+            model_identity: Some(crate::CuModelIdentity {
+                sha384: crate::CuModelHash([id; 48]),
+                ..Default::default()
+            }),
+            status: CuPolicyStatus::Fresh,
+            values,
+        })
+    };
+    step(&mut task, chunk(1, [[1.0], [2.0]]));
+    let out = step(&mut task, chunk(2, [[8.0], [9.0]]));
+    assert_eq!(out.values, [8.0]);
+    assert_eq!(
+        out.model_identity,
+        Some(crate::CuModelIdentity {
+            sha384: crate::CuModelHash([2; 48]),
+            ..Default::default()
+        })
+    );
+    assert_eq!(step(&mut task, None).model_identity, out.model_identity);
 }

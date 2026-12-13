@@ -70,8 +70,11 @@
 //!
 //! Decimation and chunk stepping count cycles, not wall time, and all task
 //! state round-trips through `Freezable`, so replay is cycle-exact. Pin
-//! `model_hash` in RON so a replay against a different model file fails at
-//! startup instead of silently diverging. The single-step policy period is
+//! `model_hash` (96 SHA-384 hex digits) in RON to reject a different file at
+//! startup. Both policy tasks hash every file, publish the digest with every
+//! action or chunk, and refuse mismatched keyframes even without a pin.
+//! Use [`CuModelVerification::HybridRequired`] to require Ed25519 and ML-DSA-65.
+//! The single-step policy period is
 //! `decimation / rate_target_hz` (for chunked policies, each step's period is
 //! `step_decimation / rate_target_hz`) and must equal the period the policy
 //! was trained at. Model paths resolve relative to the process working
@@ -108,6 +111,10 @@ mod gripper;
 mod observation;
 mod payload;
 mod policy;
+mod provenance;
+pub use provenance::{
+    CuModelHash, CuModelIdentity, CuModelMetadata, CuModelSignature, CuModelVerification,
+};
 
 pub use action::CuJointActionKind;
 pub use action::CuJointActionParams;

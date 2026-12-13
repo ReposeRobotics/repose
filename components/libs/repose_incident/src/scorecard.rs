@@ -4,8 +4,17 @@ use crate::detector::CuIncidentSummary;
 use cu29::prelude::*;
 use cu29::units::si::f64::Length;
 use cu29::units::si::length::meter;
+use repose_crypto::CuHybridSigningKey;
+use repose_crypto::CuKeyId;
+use repose_crypto::CuKeyRole;
+use repose_crypto::CuSignedEnvelope;
+use repose_crypto::CuTrustStore;
+use repose_crypto::CuVerificationPolicy;
 use serde::Deserialize;
 use serde::Serialize;
+
+/// Domain separation tag for hybrid-signed [`CuCheckpointDiff`] scorecards.
+pub const CHECKPOINT_DIFF_DOMAIN: &str = "repose.checkpoint-diff.v1";
 
 const DEFAULT_CLEARANCE_THRESHOLD_M: f64 = 0.02;
 
@@ -19,7 +28,7 @@ const DEFAULT_CLEARANCE_THRESHOLD_M: f64 = 0.02;
 /// let baseline = CuIncidentSummary {
 ///     scenario_id: Some(1),
 ///     total_cycles: 100,
-///     model_hash: Some(0x1111),
+///     model_hash: Some(repose_policy_rl::CuModelHash([0x11; 48])),
 ///     collision_episodes: 1,
 ///     min_clearance_m: Some(-0.012),
 ///     ..CuIncidentSummary::default()
@@ -27,7 +36,7 @@ const DEFAULT_CLEARANCE_THRESHOLD_M: f64 = 0.02;
 /// let candidate = CuIncidentSummary {
 ///     scenario_id: Some(1),
 ///     total_cycles: 100,
-///     model_hash: Some(0x2222),
+///     model_hash: Some(repose_policy_rl::CuModelHash([0x22; 48])),
 ///     collision_episodes: 0,
 ///     min_clearance_m: Some(0.034),
 ///     ..CuIncidentSummary::default()
@@ -44,9 +53,19 @@ pub struct CuCheckpointDiff {
     #[serde(default)]
     pub comparable: bool,
     /// Model hash of the baseline run.
-    pub baseline_model_hash: Option<u64>,
+    pub baseline_model_hash: Option<repose_policy_rl::CuModelHash>,
+    /// Verification policy applied to the baseline policy model.
+    pub baseline_model_verification: Option<repose_policy_rl::CuModelVerification>,
+    /// Trusted key identifier for the baseline policy model, if verified against a trust store or bundle.
+    #[serde(default)]
+    pub baseline_model_signer_key_id: Option<CuKeyId>,
     /// Model hash of the candidate checkpoint.
-    pub candidate_model_hash: Option<u64>,
+    pub candidate_model_hash: Option<repose_policy_rl::CuModelHash>,
+    /// Verification policy applied to the candidate policy model.
+    pub candidate_model_verification: Option<repose_policy_rl::CuModelVerification>,
+    /// Trusted key identifier for the candidate policy model, if verified against a trust store or bundle.
+    #[serde(default)]
+    pub candidate_model_signer_key_id: Option<CuKeyId>,
     /// Change in collision episodes (`candidate - baseline`; negative is better).
     pub collision_delta: i64,
     /// Change in near-miss episodes (`candidate - baseline`; negative is better).
@@ -138,7 +157,11 @@ impl CuCheckpointDiff {
                 && baseline.total_cycles > 0
                 && baseline.total_cycles == candidate.total_cycles,
             baseline_model_hash: baseline.model_hash,
+            baseline_model_verification: baseline.model_verification,
+            baseline_model_signer_key_id: baseline.model_signer_key_id,
             candidate_model_hash: candidate.model_hash,
+            candidate_model_verification: candidate.model_verification,
+            candidate_model_signer_key_id: candidate.model_signer_key_id,
             collision_delta,
             near_miss_delta,
             policy_fault_delta,
@@ -167,6 +190,33 @@ impl CuCheckpointDiff {
         serde_json::to_string_pretty(self).map_err(|e| {
             CuError::new_with_cause("repose-incident: failed to serialize checkpoint diff", e)
         })
+    }
+
+    /// Hybrid-signs this counterfactual regression scorecard into a [`CuSignedEnvelope`]
+    /// using an audit signing key (`CuKeyRole::Audit`).
+    pub fn sign(
+        &self,
+        audit_key: &CuHybridSigningKey,
+        policy: CuVerificationPolicy,
+    ) -> CuResult<CuSignedEnvelope<Self>> {
+        CuSignedEnvelope::sign(CHECKPOINT_DIFF_DOMAIN, *self, audit_key, policy)
+    }
+
+    /// Verifies a signed scorecard envelope against `trust_store`, enforcing
+    /// `CuKeyRole::Audit` and anti-downgrade policy floors.
+    pub fn verify_signed<'a>(
+        envelope: &'a CuSignedEnvelope<Self>,
+        trust_store: &CuTrustStore,
+        minimum_policy: CuVerificationPolicy,
+        now_unix_s: Option<u64>,
+    ) -> CuResult<&'a Self> {
+        envelope.verify(
+            CHECKPOINT_DIFF_DOMAIN,
+            CuKeyRole::Audit,
+            trust_store,
+            minimum_policy,
+            now_unix_s,
+        )
     }
 }
 

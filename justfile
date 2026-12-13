@@ -147,6 +147,7 @@ fuzz-ik *args:
 api-check:
     cargo public-api -p repose-kinematics
     cargo public-api -p repose-collision
+    cargo public-api -p repose-crypto
     cargo public-api -p repose-incident
     cargo public-api -p repose-robot-description
     cargo public-api -p repose-trajectory
@@ -202,6 +203,7 @@ release level *args:
 release-dry-run:
     cargo publish --dry-run -p repose-kinematics
     cargo publish --dry-run -p repose-collision
+    cargo publish --dry-run -p repose-crypto
     cargo publish --dry-run -p repose-incident
     cargo publish --dry-run -p repose-robot-description
     cargo publish --dry-run -p repose-trajectory

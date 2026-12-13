@@ -540,3 +540,71 @@ fn invalid_inertial_data_preserves_kinematics_and_collision_import() {
         );
     }
 }
+
+#[cfg(feature = "std")]
+#[test]
+fn loads_robot_description_from_verified_deployment_bundle_and_catches_toctou() {
+    use repose_crypto::{
+        CuBundleVerifyParams, CuDeploymentBundleBuilder, CuHybridSigningKey, CuKeyRole,
+        CuTrustStore, CuTrustedKey, CuVerificationPolicy, CuVerifiedDeploymentBundle,
+    };
+
+    let root = CuHybridSigningKey::from_seeds([11; 32], [12; 32]);
+    let deploy = CuHybridSigningKey::from_seeds([13; 32], [14; 32]);
+    let mut store = CuTrustStore::new(
+        root.verifying_key(),
+        "root",
+        CuVerificationPolicy::HybridRequired,
+        1,
+    )
+    .unwrap();
+    store
+        .add_key(CuTrustedKey {
+            key: deploy.verifying_key(),
+            role: CuKeyRole::Deployment,
+            label: "deploy".to_string(),
+            generation: 1,
+            not_before_unix_s: None,
+            not_after_unix_s: None,
+        })
+        .unwrap();
+
+    let tmp = tempfile::TempDir::new().unwrap();
+    CuDeploymentBundleBuilder::new("serial-bundle", 1, "serial", 1_765_000_000)
+        .unwrap()
+        .with_copper_config(b"(tasks: [], cnx: [])".to_vec())
+        .unwrap()
+        .with_robot_urdf(URDF.as_bytes().to_vec())
+        .unwrap()
+        .with_robot_srdf(SRDF.as_bytes().to_vec())
+        .unwrap()
+        .write_and_sign(tmp.path(), &deploy, CuVerificationPolicy::HybridRequired)
+        .unwrap();
+
+    let bundle =
+        CuVerifiedDeploymentBundle::verify(tmp.path(), &store, CuBundleVerifyParams::default())
+            .unwrap();
+    let desc = CuRobotDescription::<2, 6>::from_verified_bundle_srdf(
+        &bundle,
+        CuSrdfImport::new("manipulator"),
+    )
+    .unwrap();
+    assert_eq!(desc.joint_names(), &["swing", "extension"]);
+
+    let desc_urdf = CuRobotDescription::<2, 6>::from_verified_bundle_urdf(
+        &bundle,
+        CuUrdfImport::new("base", "tool"),
+    )
+    .unwrap();
+    assert_eq!(desc_urdf.joint_names(), &["swing", "extension"]);
+
+    // TOCTOU defense: modifying robot.urdf after startup verify must fail on load.
+    std::fs::write(tmp.path().join("robot.urdf"), b"<robot name=\"evil\"/>").unwrap();
+    assert!(
+        CuRobotDescription::<2, 6>::from_verified_bundle_urdf(
+            &bundle,
+            CuUrdfImport::new("base", "tool"),
+        )
+        .is_err()
+    );
+}

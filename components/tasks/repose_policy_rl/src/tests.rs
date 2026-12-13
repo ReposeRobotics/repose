@@ -136,6 +136,7 @@ fn params_round_trip_and_typo_rejection() {
     "model": "{}",
     "decimation": 2,
     "previous_action": true,
+    "model_hash": "6eb661703f8fe19046e64f7cc7d4ff871f6d2d69b02831aef71bb61e274770db3906fbf087cbf52296f74c2a6b2c3157",
 }}"#,
         fixture("identity_4.onnx")
     );
@@ -228,9 +229,9 @@ fn model_shape_mismatch_is_rejected_at_startup() {
 #[test]
 fn hash_mismatch_is_rejected_and_correct_hash_accepted() {
     let bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
-    let hash = crate::backend::hash_model_bytes(&bytes);
+    let hash = crate::CuModelHash::from_bytes(&bytes);
     let wrong = CuPolicyParams::<4, 4, 4> {
-        model_hash: Some(hash ^ 1),
+        model_hash: Some(crate::CuModelHash([0; 48])),
         ..identity_params()
     };
     assert!(CuPolicyTask::from_params(wrong).is_err());
@@ -394,7 +395,19 @@ fn freeze_thaw_resumes_identically() {
     task.freeze(&mut encoder).unwrap();
     let len = encoder.into_writer().bytes_written();
 
+    assert_eq!(action.model_identity, Some(task.model_metadata().identity));
     let mut restored = CuPolicyTask::from_params(params).unwrap();
+    let mut wrong = bytes;
+    wrong[0] ^= 1;
+    assert!(
+        restored
+            .thaw(&mut bincode::de::DecoderImpl::new(
+                bincode::de::read::SliceReader::new(&wrong[..len]),
+                bincode::config::standard(),
+                (),
+            ))
+            .is_err()
+    );
     restored
         .thaw(&mut bincode::de::DecoderImpl::new(
             bincode::de::read::SliceReader::new(&bytes[..len]),
@@ -783,7 +796,7 @@ fn chunk_policy_loads_fixed_and_dynamic_batch_and_rejects_wrong_shapes() {
     assert!(
         CuChunkPolicyTask::<4, 3, 2>::from_params(CuChunkPolicyParams {
             model: fixture("chunk_4_3_2.onnx"),
-            model_hash: Some(42),
+            model_hash: Some(crate::CuModelHash([42; 48])),
             ..CuChunkPolicyParams::default()
         })
         .is_err()
@@ -814,6 +827,7 @@ fn chained_observation_chunk_policy_and_temporal_ensembler() {
     .unwrap();
 
     let (ctx, _clock) = CuContext::new_mock_clock();
+    let digest = chunk_policy.model_metadata().identity;
     let mut run_cycle = |state: Option<CuJointStatePayload<2>>| -> CuPolicyAction<2> {
         let obs = observe(&mut obs_task, state, Some(goal2([3.0, 6.0])));
         let obs_msg = CuMsg::new(obs);
@@ -823,6 +837,7 @@ fn chained_observation_chunk_policy_and_temporal_ensembler() {
             .unwrap();
         let mut act_msg = CuMsg::default();
         ensembler.process(&ctx, &chunk_msg, &mut act_msg).unwrap();
+        assert_eq!(act_msg.payload().unwrap().model_identity, Some(digest));
         act_msg.payload().unwrap().clone()
     };
 
@@ -1172,4 +1187,272 @@ fn chunk_policy_enforces_observation_and_action_bound_policies() {
     let faulted = run_chunk(&mut act_fault_task, features([1.0, 2.0, 3.0, 6.0]));
     assert_eq!(faulted.status, CuPolicyStatus::Fault);
     assert_eq!(faulted.values, [[0.0; 2]; 3]);
+}
+
+#[test]
+fn signed_model_is_verified_before_loading_and_read_is_bounded() {
+    use ed25519_dalek::{Signer, SigningKey};
+    let bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let signature = crate::CuModelSignature {
+        public_key: hex::encode(key.verifying_key().as_bytes()),
+        signature: hex::encode(key.sign(&bytes).to_bytes()),
+    };
+    let config: ComponentConfig = ron::from_str(&format!(
+        r#"#![enable(unwrap_newtypes)] {{"model": "{}", "max_model_bytes": {}, "model_verification": "ed25519", "model_signature": (public_key: "{}", signature: "{}")}}"#,
+        fixture("identity_4.onnx"), bytes.len(), signature.public_key, signature.signature
+    )).unwrap();
+    let mut params: CuPolicyParams<4, 4, 4> = config.deserialize_into().unwrap();
+    assert_eq!(params.model_signature.as_ref(), Some(&signature));
+    let task = CuPolicyTask::from_params(params.clone()).unwrap();
+    assert!(task.model_metadata().ir_version > 0);
+    assert!(!task.model_metadata().opsets.is_empty());
+    assert_eq!(
+        task.model_metadata().identity.sha384,
+        crate::CuModelHash::from_bytes(&bytes)
+    );
+    params.max_model_bytes -= 1;
+    assert!(CuPolicyTask::from_params(params.clone()).is_err());
+    params.max_model_bytes += 1;
+    params.model_signature.as_mut().unwrap().signature = hex::encode(key.sign(b"other").to_bytes());
+    assert!(CuPolicyTask::from_params(params.clone()).is_err());
+    params.model_signature.as_mut().unwrap().public_key = "00".into();
+    assert!(CuPolicyTask::from_params(params).is_err());
+}
+
+#[test]
+fn invalid_limits_and_legacy_pins_fail_closed() {
+    for limit in [0, u64::MAX] {
+        assert!(
+            CuPolicyParams {
+                max_model_bytes: limit,
+                ..identity_params()
+            }
+            .validate()
+            .is_err()
+        );
+    }
+    for pin in ["42", r#""abc""#, r#""not-hex""#] {
+        let cfg: ComponentConfig = ron::from_str(&format!(
+            r#"#![enable(unwrap_newtypes)] {{"model_hash": {pin}}}"#
+        ))
+        .unwrap();
+        assert!(cfg.deserialize_into::<CuPolicyParams<4, 4, 4>>().is_err());
+    }
+}
+
+#[test]
+fn hybrid_requires_both_signatures_and_replay_preserves_policy() {
+    use crate::{CuModelSignature, CuModelVerification};
+    use ed25519_dalek::Signer as _;
+    use ml_dsa::{Keypair, MlDsa65, Signer as _};
+
+    let bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
+    let ed = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);
+    let pq = ml_dsa::SigningKey::<MlDsa65>::from_seed(&[4; 32].into());
+    let mut params = identity_params();
+    params.model_verification = CuModelVerification::HybridRequired;
+    params.model_signature = Some(CuModelSignature {
+        public_key: hex::encode(ed.verifying_key().as_bytes()),
+        signature: hex::encode(ed.sign(&bytes).to_bytes()),
+    });
+    params.ml_dsa_signature = Some(CuModelSignature {
+        public_key: hex::encode(pq.verifying_key().encode()),
+        signature: hex::encode(pq.sign(&bytes).encode()),
+    });
+    let mut task = CuPolicyTask::from_params(params.clone()).unwrap();
+    let (_, action) = run(&mut task, features([1.0; 4]));
+    assert_eq!(
+        action.model_identity.unwrap().verification,
+        CuModelVerification::HybridRequired
+    );
+
+    let mut keyframe = [0; 256];
+    let mut encoder = bincode::enc::EncoderImpl::new(
+        bincode::enc::write::SliceWriter::new(&mut keyframe),
+        bincode::config::standard(),
+    );
+    task.freeze(&mut encoder).unwrap();
+    let len = encoder.into_writer().bytes_written();
+    let mut unsigned = CuPolicyTask::from_params(identity_params()).unwrap();
+    assert!(
+        unsigned
+            .thaw(&mut bincode::de::DecoderImpl::new(
+                bincode::de::read::SliceReader::new(&keyframe[..len]),
+                bincode::config::standard(),
+                (),
+            ))
+            .is_err()
+    );
+
+    for ed_missing in [true, false] {
+        let mut bad = params.clone();
+        if ed_missing {
+            bad.model_signature = None;
+        } else {
+            bad.ml_dsa_signature = None;
+        }
+        assert!(CuPolicyTask::from_params(bad).is_err());
+    }
+    for mode in [CuModelVerification::HashOnly, CuModelVerification::Ed25519] {
+        let mut bad = params.clone();
+        bad.model_verification = mode;
+        assert!(CuPolicyTask::from_params(bad).is_err());
+    }
+    let mut bad = params.clone();
+    bad.model_signature.as_mut().unwrap().signature = hex::encode(ed.sign(b"other").to_bytes());
+    assert!(CuPolicyTask::from_params(bad).is_err());
+    params.ml_dsa_signature.as_mut().unwrap().signature = hex::encode(pq.sign(b"other").encode());
+    assert!(CuPolicyTask::from_params(params.clone()).is_err());
+    params.ml_dsa_signature.as_mut().unwrap().signature.clear();
+    assert!(CuPolicyTask::from_params(params).is_err());
+}
+
+#[test]
+fn trust_store_and_verified_bundle_enforce_anchors_and_prevent_downgrade() {
+    use crate::{CuChunkPolicyParams, CuChunkPolicyTask, CuModelSignature, CuModelVerification};
+    use repose_crypto::{
+        CuBundleVerifyParams, CuDeploymentBundleBuilder, CuHybridSigningKey, CuKeyRole,
+        CuTrustStore, CuTrustedKey, CuVerificationPolicy, CuVerifiedDeploymentBundle,
+    };
+
+    let root = CuHybridSigningKey::from_seeds([21; 32], [22; 32]);
+    let deploy = CuHybridSigningKey::from_seeds([23; 32], [24; 32]);
+    let audit = CuHybridSigningKey::from_seeds([25; 32], [26; 32]);
+    let mut store = CuTrustStore::new(
+        root.verifying_key(),
+        "root",
+        CuVerificationPolicy::HybridRequired,
+        1,
+    )
+    .unwrap();
+    store
+        .add_key(CuTrustedKey {
+            key: deploy.verifying_key(),
+            role: CuKeyRole::Deployment,
+            label: "deploy-v1".to_string(),
+            generation: 1,
+            not_before_unix_s: None,
+            not_after_unix_s: None,
+        })
+        .unwrap();
+    store
+        .add_key(CuTrustedKey {
+            key: audit.verifying_key(),
+            role: CuKeyRole::Audit,
+            label: "audit-v1".to_string(),
+            generation: 1,
+            not_before_unix_s: None,
+            not_after_unix_s: None,
+        })
+        .unwrap();
+
+    let model_bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
+    let deploy_vk = deploy.verifying_key();
+    let mut params = identity_params();
+    params.model_verification = CuModelVerification::HybridRequired;
+    params.signer_key_id = Some(deploy.key_id());
+    params.model_signature = Some(CuModelSignature {
+        public_key: deploy_vk.ed25519_public_key.clone(),
+        signature: hex::encode(deploy.sign_raw_ed25519_bytes(&model_bytes)),
+    });
+    params.ml_dsa_signature = Some(CuModelSignature {
+        public_key: deploy_vk.ml_dsa_65_public_key.clone().unwrap(),
+        signature: hex::encode(deploy.sign_raw_ml_dsa_65_bytes(&model_bytes)),
+    });
+
+    let mut task =
+        CuPolicyTask::from_params_with_trust_store(params.clone(), &store, None).unwrap();
+    let (_, action) = run(&mut task, features([1.0, 2.0, 3.0, 4.0]));
+    assert_eq!(
+        action.model_identity.unwrap().signer_key_id,
+        Some(deploy.key_id())
+    );
+
+    // Anti-downgrade: Ed25519-only fails against a trust store requiring hybrid_required.
+    let mut downgraded = params.clone();
+    downgraded.model_verification = CuModelVerification::Ed25519;
+    downgraded.ml_dsa_signature = None;
+    assert!(CuPolicyTask::from_params_with_trust_store(downgraded, &store, None).is_err());
+
+    // Wrong role (Audit key signing ONNX model) fails against trust store.
+    let audit_vk = audit.verifying_key();
+    let mut wrong_role = identity_params();
+    wrong_role.model_verification = CuModelVerification::HybridRequired;
+    wrong_role.signer_key_id = Some(audit.key_id());
+    wrong_role.model_signature = Some(CuModelSignature {
+        public_key: audit_vk.ed25519_public_key.clone(),
+        signature: hex::encode(audit.sign_raw_ed25519_bytes(&model_bytes)),
+    });
+    wrong_role.ml_dsa_signature = Some(CuModelSignature {
+        public_key: audit_vk.ml_dsa_65_public_key.clone().unwrap(),
+        signature: hex::encode(audit.sign_raw_ml_dsa_65_bytes(&model_bytes)),
+    });
+    assert!(CuPolicyTask::from_params_with_trust_store(wrong_role, &store, None).is_err());
+
+    // Revoked deployment key fails against updated trust store.
+    let mut revoked_store = store.clone();
+    revoked_store
+        .revoke_key(deploy.key_id(), "compromised")
+        .unwrap();
+    assert!(CuPolicyTask::from_params_with_trust_store(params, &revoked_store, None).is_err());
+
+    // Loading single-step and chunked policies directly from a signed deployment bundle.
+    let tmp = tempfile::TempDir::new().unwrap();
+    CuDeploymentBundleBuilder::new("policy-bundle", 1, "rebel", 1_765_000_000)
+        .unwrap()
+        .with_copper_config(b"(tasks: [], cnx: [])".to_vec())
+        .unwrap()
+        .with_policy_onnx(model_bytes)
+        .unwrap()
+        .write_and_sign(tmp.path(), &deploy, CuVerificationPolicy::HybridRequired)
+        .unwrap();
+    let bundle =
+        CuVerifiedDeploymentBundle::verify(tmp.path(), &store, CuBundleVerifyParams::default())
+            .unwrap();
+    let mut from_bundle =
+        CuPolicyTask::<4, 4, 4>::from_verified_bundle(CuPolicyParams::default(), &bundle).unwrap();
+    let (_, act) = run(&mut from_bundle, features([2.0, -1.0, 0.5, 4.0]));
+    assert_eq!(act.values, [2.0, -1.0, 0.5, 4.0]);
+    assert_eq!(
+        act.model_identity.unwrap().signer_key_id,
+        Some(deploy.key_id())
+    );
+
+    // TOCTOU: tampering policy.onnx on disk after bundle verify fails on task load.
+    std::fs::write(tmp.path().join("policy.onnx"), b"tampered").unwrap();
+    assert!(
+        CuPolicyTask::<4, 4, 4>::from_verified_bundle(CuPolicyParams::default(), &bundle).is_err()
+    );
+
+    // Chunked policy also loads directly from a verified deployment bundle.
+    let tmp_chunk = tempfile::TempDir::new().unwrap();
+    let chunk_bytes = std::fs::read(fixture("chunk_4_3_2.onnx")).unwrap();
+    CuDeploymentBundleBuilder::new("chunk-bundle", 2, "rebel", 1_765_000_100)
+        .unwrap()
+        .with_copper_config(b"(tasks: [], cnx: [])".to_vec())
+        .unwrap()
+        .with_policy_onnx(chunk_bytes)
+        .unwrap()
+        .write_and_sign(
+            tmp_chunk.path(),
+            &deploy,
+            CuVerificationPolicy::HybridRequired,
+        )
+        .unwrap();
+    let chunk_bundle = CuVerifiedDeploymentBundle::verify(
+        tmp_chunk.path(),
+        &store,
+        CuBundleVerifyParams::default(),
+    )
+    .unwrap();
+    let chunk_task = CuChunkPolicyTask::<4, 3, 2>::from_verified_bundle(
+        CuChunkPolicyParams::default(),
+        &chunk_bundle,
+    )
+    .unwrap();
+    assert_eq!(
+        chunk_task.model_metadata().identity.signer_key_id,
+        Some(deploy.key_id())
+    );
 }

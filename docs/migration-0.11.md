@@ -76,3 +76,29 @@ and to gravity compensation plus damping during a hold or fault.
 Regenerate controller keyframes before replay. The controller now saves the
 effort limit after its rate limiter history. Joint command payloads retain
 their existing encoding.
+
+## Post-quantum model provenance, trust anchors, and deployment bundles
+
+`repose-policy-rl` and `repose-incident` now build on the shared `repose-crypto`
+crate (`repose::crypto`):
+
+- Replace legacy numeric FNV `model_hash` pins with 96-character SHA-384 hex
+  digests (`CuSha384Digest` / `CuModelHash`).
+- Set `model_verification` explicitly (`"hash_only"` default, `"ed25519"`, or
+  `"hybrid_required"` for Ed25519 + NIST FIPS 204 ML-DSA-65).
+- `CuModelIdentity` is now `repose_crypto::CuArtifactIdentity` and adds
+  `signer_key_id: Option<CuKeyId>`.
+- For production deployments, avoid relying on verification keys embedded inside
+  untrusted RON files: provision a pinned root anchor and root-signed
+  `CuSignedTrustStore`, assemble a signed `deployment/` bundle with
+  `repose-crypto bundle-sign` (or `CuDeploymentBundleBuilder`), verify it at
+  startup with `CuVerifiedDeploymentBundle::verify`, and construct tasks via
+  `CuPolicyTask::from_verified_bundle`, `CuChunkPolicyTask::from_verified_bundle`,
+  and `CuRobotDescription::from_verified_bundle_srdf` / `_urdf`.
+- `CuIncidentSummary` and `CuCheckpointDiff` carry optional deployment
+  provenance digests (`bundle_digest`, `config_digest`,
+  `robot_description_digest`, `build_digest`, `log_chain_head`,
+  `model_signer_key_id`) and can be hybrid-signed and verified via `.sign(...)`
+  and `::verify_signed(...)`.
+- Policy actions, chunks, keyframes, and incident samples have new encodings;
+  regenerate logs and keyframes for 0.11.

@@ -537,7 +537,11 @@ impl CuTask for ScriptedPolicy {
             PolicyPhase::Completed => (CuPolicyStatus::Idle, [0.0; N]),
         };
         output.tov = Tov::Time(ctx.now());
-        output.set_payload(CuPolicyAction { values, status });
+        output.set_payload(CuPolicyAction {
+            model_identity: None,
+            values,
+            status,
+        });
         Ok(())
     }
 }

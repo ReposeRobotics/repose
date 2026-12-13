@@ -46,8 +46,12 @@ may be breaking.
     on `v0.*` release branches.
   - Upgraded `.github/workflows/release.yml` to attach CycloneDX 1.6 SBOMs,
     CRA evidence reports, `cargo-audit` output, `SHA384SUMS.txt`, optional
-    hybrid Ed25519 + ML-DSA-65 signatures, and GitHub Build Provenance
-    Attestations to every tagged release.
+    hybrid Ed25519 + ML-DSA-65 signatures, GitHub Build Provenance
+    Attestations, and automatic `repose-cli` crates.io publishing (when
+    `CARGO_REGISTRY_TOKEN` is configured) to every tagged release.
+- `repose-cli` `0.2.0`: prepared for crates.io release with post-quantum signed
+  `deployment/` bundles, trust-store management, optional M-of-N quorum, and
+  offline CRA evidence collection (`repose audit`).
 - `repose audit` and `repose audit cra` collect offline CRA readiness evidence,
   check deployment signatures and configuration drift, and export a JSON
   report with a CycloneDX lockfile inventory. Use `--strict` to flag missing

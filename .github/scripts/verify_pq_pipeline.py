@@ -294,6 +294,215 @@ def verify_pipeline(repose_bin: pathlib.Path, rcrypto_bin: pathlib.Path) -> None
             raise RuntimeError(f"Expected config-match=failed on drift, got {statuses}")
         print("[ok] CRA config drift detection exited 2 with config-match=failed")
 
+        # 8. Optional 2-of-3 M-of-N quorum across both `repose` and `repose-crypto` + `repose audit`
+        qdir = root / "quorum_cell"
+        qdir.mkdir()
+        (qdir / "trust").mkdir()
+        (qdir / "deployment").mkdir()
+        (qdir / "Cargo.toml").write_text(
+            '[package]\nname = "quorum_cell"\nversion = "0.1.0"\nedition = "2024"\n',
+            encoding="utf-8",
+        )
+        (qdir / "Cargo.lock").write_text(
+            'version = 4\n\n[[package]]\nname = "quorum_cell"\nversion = "0.1.0"\n',
+            encoding="utf-8",
+        )
+        (qdir / "copperconfig.ron").write_text("(tasks: [], cnx: [])\n", encoding="utf-8")
+        (qdir / "deployment" / "copperconfig.ron").write_text("(tasks: [], cnx: [])\n", encoding="utf-8")
+
+        for name, bin_p in [
+            ("r1", repose),
+            ("r2", rcrypto),
+            ("r3", repose),
+            ("d1", rcrypto),
+            ("d2", repose),
+            ("d3", rcrypto),
+        ]:
+            run(
+                [
+                    bin_p,
+                    "keygen",
+                    "--out-key",
+                    f"{name}.key.json",
+                    "--out-pub",
+                    f"trust/{name}.pub.json",
+                ],
+                qdir,
+            )
+
+        run(
+            [
+                repose,
+                "trust",
+                "init",
+                "--root-key",
+                "r1.key.json",
+                "--root-label",
+                "root-1",
+                "--root-threshold",
+                "2",
+                "--deployment-threshold",
+                "2",
+                "--add-key",
+                "trust/r2.pub.json",
+                "root",
+                "root-2",
+                "--add-key",
+                "trust/r3.pub.json",
+                "root",
+                "root-3",
+                "--add-key",
+                "trust/d1.pub.json",
+                "deployment",
+                "ci-signer",
+                "--add-key",
+                "trust/d2.pub.json",
+                "deployment",
+                "safety-reviewer",
+                "--add-key",
+                "trust/d3.pub.json",
+                "deployment",
+                "backup-reviewer",
+                "--out",
+                "trust/trust-store.signed.json",
+            ],
+            qdir,
+        )
+        # 1-of-3 root fails until r2 co-signs via `repose-crypto`
+        run(
+            [
+                repose,
+                "trust",
+                "verify",
+                "--store",
+                "trust/trust-store.signed.json",
+                "--root-pub",
+                "trust/r1.pub.json",
+                "--root-pub",
+                "trust/r2.pub.json",
+                "--root-pub",
+                "trust/r3.pub.json",
+            ],
+            qdir,
+            expect_codes=(1,),
+        )
+        run(
+            [
+                rcrypto,
+                "trust-cosign",
+                "--store",
+                "trust/trust-store.signed.json",
+                "--root-key",
+                "r2.key.json",
+            ],
+            qdir,
+        )
+        # 1-of-3 bundle fails until d2 co-signs via `repose-crypto`
+        run(
+            [
+                repose,
+                "bundle",
+                "sign",
+                "--dir",
+                "deployment",
+                "--key",
+                "d1.key.json",
+                "--bundle-id",
+                "quorum-cell",
+                "--bundle-version",
+                "1",
+                "--robot",
+                "ur5e",
+            ],
+            qdir,
+        )
+        run(
+            [
+                rcrypto,
+                "bundle-verify",
+                "--dir",
+                "deployment",
+                "--store",
+                "trust/trust-store.signed.json",
+                "--root-pub",
+                "trust/r1.pub.json",
+                "--root-pub",
+                "trust/r2.pub.json",
+                "--root-pub",
+                "trust/r3.pub.json",
+            ],
+            qdir,
+            expect_codes=(1,),
+        )
+        run(
+            [rcrypto, "bundle-cosign", "--dir", "deployment", "--key", "d2.key.json"],
+            qdir,
+        )
+        run(
+            [
+                repose,
+                "bundle",
+                "verify",
+                "--dir",
+                "deployment",
+                "--store",
+                "trust/trust-store.signed.json",
+                "--root-pub",
+                "trust/r1.pub.json",
+                "--root-pub",
+                "trust/r2.pub.json",
+                "--root-pub",
+                "trust/r3.pub.json",
+                "--min-root-threshold",
+                "2",
+                "--min-signatures",
+                "2",
+            ],
+            qdir,
+        )
+        run(
+            [
+                rcrypto,
+                "bundle-verify",
+                "--dir",
+                "deployment",
+                "--store",
+                "trust/trust-store.signed.json",
+                "--root-pub",
+                "trust/r1.pub.json",
+                "--root-pub",
+                "trust/r2.pub.json",
+                "--root-pub",
+                "trust/r3.pub.json",
+                "--min-root-threshold",
+                "2",
+                "--min-signatures",
+                "2",
+            ],
+            qdir,
+        )
+        quorum_audit = run(
+            [
+                repose,
+                "audit",
+                "cra",
+                "--project",
+                str(qdir),
+                "--root-pub",
+                str(qdir / "trust" / "r1.pub.json"),
+                "--root-pub",
+                str(qdir / "trust" / "r2.pub.json"),
+                "--root-pub",
+                str(qdir / "trust" / "r3.pub.json"),
+                "--json",
+            ],
+            qdir,
+        )
+        q_statuses = {f["id"]: f["status"] for f in json.loads(quorum_audit.stdout)["findings"]}
+        if q_statuses.get("deployment") != "verified" or q_statuses.get("config-match") != "verified":
+            raise RuntimeError(f"Expected verified quorum audit findings, got {q_statuses}")
+        print("[ok] 2-of-3 M-of-N quorum verified across repose, repose-crypto, and repose audit cra")
+
     print("ALL POST-QUANTUM PROVENANCE & CRA PIPELINE CHECKS PASSED!")
 
 

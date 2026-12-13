@@ -65,5 +65,6 @@ GitHub Release:
 - `REPOSE_AUDIT_KEY_JSON`: Authorized `Audit`-role `CuHybridSigningKey` JSON.
 - `REPOSE_TRUST_STORE_JSON`: Root-signed `trust-store.signed.json` authorizing that audit key.
 - `REPOSE_ROOT_PUB_JSON`: Independently pinned `root.pub.json` public anchor.
+- `CARGO_REGISTRY_TOKEN`: Optional crates.io API token to automatically publish `repose-cli` when its version in `tools/repose-cli/Cargo.toml` is newer than crates.io.
 
 Keep `root.key.json` completely offline and out of CI secrets.

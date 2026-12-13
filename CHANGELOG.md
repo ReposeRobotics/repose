@@ -31,6 +31,23 @@ may be breaking.
 
 ### Added
 
+- CI & supply-chain pipeline for `v0.11` (`docs/ci-pipeline.md`):
+  - Added `.github/workflows/security-cra.yml` (and local `just security-ci`)
+    running `cargo-audit` across both the workspace and `repose-cli`,
+    collecting CRA readiness evidence + CycloneDX 1.6 SBOMs (`repose audit cra`),
+    validating `sbom_sha384` and rendering step summaries via
+    `.github/scripts/cra_ci_summary.py`, uploading 90-day evidence artifacts,
+    and running cross-binary `repose` + `repose-crypto` post-quantum E2E checks
+    (`.github/scripts/verify_pq_pipeline.py`).
+  - Added reusable `.github/workflows/repose-project-ci.yml` (`workflow_call`)
+    for downstream Repose robot applications.
+  - Upgraded `.github/workflows/ci.yml` with `cu29/reflect` clippy + nextest
+    parity, `repose-cli` packaging verification (`cargo package`), and push CI
+    on `v0.*` release branches.
+  - Upgraded `.github/workflows/release.yml` to attach CycloneDX 1.6 SBOMs,
+    CRA evidence reports, `cargo-audit` output, `SHA384SUMS.txt`, optional
+    hybrid Ed25519 + ML-DSA-65 signatures, and GitHub Build Provenance
+    Attestations to every tagged release.
 - `repose audit` and `repose audit cra` collect offline CRA readiness evidence,
   check deployment signatures and configuration drift, and export a JSON
   report with a CycloneDX lockfile inventory. Use `--strict` to flag missing
@@ -87,6 +104,12 @@ may be breaking.
 - `skills/repose-crypto/SKILL.md`: user-facing Agent Skill documenting trust
   anchors, signed deployment bundles, black-box hash chains, signed audit
   envelopes, and the `repose-crypto` CLI.
+
+### Fixed
+
+- Upgraded `ed25519-dalek` from `2.2` to `3.0` (`curve25519-dalek >= 5.1.0`) in
+  `repose-crypto`, `repose-policy-rl`, and `repose-cli`, resolving
+  `RUSTSEC-2026-0620` across both the workspace and CLI dependency trees.
 
 ## [0.11.0] - 2026-12-13
 

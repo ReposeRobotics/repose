@@ -1,0 +1,225 @@
+name: Repose Robot Project CI (Reusable)
+
+# Reusable GitHub Actions workflow for downstream Repose robot applications.
+# Example usage in a project created with `repose new my_robot`:
+#
+#   jobs:
+#     repose:
+#       uses: ReposeRobotics/repose/.github/workflows/repose-project-ci.yml@v0.11
+#       with:
+#         verify-bundle: true
+#         strict-cra: false
+#       secrets:
+#         REPOSE_AUDIT_KEY_JSON: ${{ secrets.REPOSE_AUDIT_KEY_JSON }}
+
+on:
+  workflow_call:
+    inputs:
+      project-dir:
+        description: "Path to the Repose robot project relative to the repository root"
+        required: false
+        type: string
+        default: "."
+      verify-bundle:
+        description: "Verify deployment/ against trust/ using `repose bundle verify`"
+        required: false
+        type: boolean
+        default: true
+      root-pub:
+        description: "Optional path to an independently provisioned root public key JSON"
+        required: false
+        type: string
+        default: ""
+      min-bundle-version:
+        description: "Minimum acceptable deployment bundle version (anti-rollback floor)"
+        required: false
+        type: string
+        default: "1"
+      strict-cra:
+        description: "Pass --strict to `repose audit cra` (blocks on missing compliance docs)"
+        required: false
+        type: boolean
+        default: false
+      run-cargo-audit:
+        description: "Run `cargo audit --json` and feed it into `repose audit cra`"
+        required: false
+        type: boolean
+        default: true
+      run-cargo-test:
+        description: "Run `cargo test` in the project directory"
+        required: false
+        type: boolean
+        default: true
+      repose-cli-version:
+        description: "Optional pinned `repose-cli` version on crates.io (empty = latest)"
+        required: false
+        type: string
+        default: ""
+      upload-evidence:
+        description: "Upload exported CRA evidence (report.json, sbom.cdx.json, signatures)"
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      REPOSE_AUDIT_KEY_JSON:
+        description: "Optional authorized Audit-role hybrid signing key JSON to sign exported CRA report.json"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Repose Project
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ inputs.project-dir }}
+
+      - name: Install cargo-audit
+        if: inputs.run-cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Install repose-cli
+        shell: bash
+        env:
+          CLI_VERSION: ${{ inputs.repose-cli-version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CLI_VERSION" ]; then
+            cargo install --locked repose-cli --version "$CLI_VERSION"
+          else
+            cargo install --locked repose-cli
+          fi
+
+      - name: Run cargo test
+        if: inputs.run-cargo-test
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ inputs.project-dir }}
+        run: |
+          set -euo pipefail
+          cargo test --manifest-path "$PROJECT_DIR/Cargo.toml"
+
+      - name: Verify signed post-quantum deployment bundle
+        if: inputs.verify-bundle
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ inputs.project-dir }}
+          ROOT_PUB: ${{ inputs.root-pub }}
+          MIN_BUNDLE_VERSION: ${{ inputs.min-bundle-version }}
+        run: |
+          set -euo pipefail
+          cmd=(repose bundle verify --dir "$PROJECT_DIR/deployment" --store "$PROJECT_DIR/trust/trust-store.signed.json" --min-bundle-version "$MIN_BUNDLE_VERSION")
+          if [ -n "$ROOT_PUB" ]; then
+            cmd+=(--root-pub "$ROOT_PUB")
+          else
+            cmd+=(--root-pub "$PROJECT_DIR/trust/root.pub.json")
+          fi
+          "${cmd[@]}"
+
+      - name: Run cargo-audit and collect CRA readiness evidence
+        id: cra
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ inputs.project-dir }}
+          ROOT_PUB: ${{ inputs.root-pub }}
+          STRICT_CRA: ${{ inputs.strict-cra }}
+          RUN_AUDIT: ${{ inputs.run-cargo-audit }}
+          AUDIT_KEY_JSON: ${{ secrets.REPOSE_AUDIT_KEY_JSON }}
+        run: |
+          set -euo pipefail
+          evidence_out="$RUNNER_TEMP/repose-cra-evidence"
+          rm -rf "$evidence_out"
+
+          audit_rc=0
+          if [ "$RUN_AUDIT" = "true" ]; then
+            if [ ! -f "$PROJECT_DIR/Cargo.lock" ]; then
+              cargo generate-lockfile --manifest-path "$PROJECT_DIR/Cargo.toml"
+            fi
+            mkdir -p "$PROJECT_DIR/compliance/cra"
+            cargo audit --json --file "$PROJECT_DIR/Cargo.lock" > "$PROJECT_DIR/compliance/cra/cargo-audit.json" || audit_rc=$?
+          fi
+
+          cmd=(repose audit cra --project "$PROJECT_DIR" --out "$evidence_out")
+          if [ "$STRICT_CRA" = "true" ]; then
+            cmd+=(--strict)
+          fi
+          if [ -n "$ROOT_PUB" ]; then
+            cmd+=(--root-pub "$ROOT_PUB")
+          fi
+
+          key_file=""
+          cleanup() {
+            if [ -n "$key_file" ] && [ -f "$key_file" ]; then
+              rm -f "$key_file"
+            fi
+          }
+          trap cleanup EXIT
+
+          if [ -n "$AUDIT_KEY_JSON" ]; then
+            key_file="$RUNNER_TEMP/repose-audit.key.json"
+            umask 077
+            printf '%s' "$AUDIT_KEY_JSON" > "$key_file"
+            cmd+=(--sign-key "$key_file")
+          fi
+
+          cra_rc=0
+          stderr_log="$RUNNER_TEMP/repose-audit-stderr.log"
+          "${cmd[@]}" 2> "$stderr_log" || cra_rc=$?
+          cat "$stderr_log" >&2
+
+          # Verify exported SBOM SHA-384 against report.json and verify detached signatures if signed.
+          if [ -f "$evidence_out/report.json" ] && [ -f "$evidence_out/sbom.cdx.json" ]; then
+            python3 - "$evidence_out/report.json" "$evidence_out/sbom.cdx.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          report = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          actual = hashlib.sha384(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest()
+          expected = report.get("sbom_sha384")
+          if actual != expected:
+              raise SystemExit(f"SBOM SHA-384 mismatch: expected {expected}, got {actual}")
+          print(f"Verified sbom.cdx.json SHA-384: {actual}")
+          PY
+          fi
+
+          if [ -n "$AUDIT_KEY_JSON" ] && [ -f "$evidence_out/report.ed25519" ]; then
+            audit_key_id="$(awk '/^audit signer / {print $3; exit}' "$stderr_log")"
+            verify_root="${ROOT_PUB:-$PROJECT_DIR/trust/root.pub.json}"
+            repose verify file \
+              --role audit \
+              --key-id "$audit_key_id" \
+              --store "$PROJECT_DIR/trust/trust-store.signed.json" \
+              --root-pub "$verify_root" \
+              --file "$evidence_out/report.json" \
+              --ed25519 "$evidence_out/report.ed25519" \
+              --mldsa65 "$evidence_out/report.ml-dsa-65"
+          fi
+
+          echo "audit_rc=$audit_rc" >> "$GITHUB_OUTPUT"
+          echo "cra_rc=$cra_rc" >> "$GITHUB_OUTPUT"
+
+      - name: Upload CRA evidence & CycloneDX SBOM
+        if: always() && inputs.upload-evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: repose-cra-evidence
+          retention-days: 90
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/repose-cra-evidence
+
+      - name: Enforce audit and CRA exit status
+        shell: bash
+        env:
+          AUDIT_RC: ${{ steps.cra.outputs.audit_rc }}
+          CRA_RC: ${{ steps.cra.outputs.cra_rc }}
+        run: |
+          set -euo pipefail
+          if [ "$AUDIT_RC" != "0" ] || [ "$CRA_RC" != "0" ]; then
+            echo "Repose project CI failed (cargo_audit=$AUDIT_RC, repose_audit=$CRA_RC)" >&2
+            exit 1
+          fi

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'v0.*']
   pull_request:
 
 concurrency:
@@ -56,7 +56,7 @@ jobs:
               .github/scripts/*)
                 scripts=true
                 ;;
-              docs/*|skills/*|.agents/*|action/*|README.md|ROADMAP.md|CONTRIBUTING.md|AGENTS.md|CLAUDE.md|License.md|.github/copilot-instructions.md|.github/workflows/ai-review.yml|.github/workflows/release.yml|.github/workflows/cflite_*.yml|.github/workflows/benchmarks.yml|.github/workflows/codspeed.yml)
+              docs/*|skills/*|.agents/*|action/*|README.md|ROADMAP.md|CONTRIBUTING.md|AGENTS.md|CLAUDE.md|License.md|.github/copilot-instructions.md|.github/workflows/ai-review.yml|.github/workflows/release.yml|.github/workflows/cflite_*.yml|.github/workflows/benchmarks.yml|.github/workflows/codspeed.yml|.github/workflows/security-cra.yml|.github/workflows/repose-project-ci.yml)
                 ;;
               *)
                 rust=true
@@ -91,6 +91,7 @@ jobs:
           cargo clippy --manifest-path tools/repose-cli/Cargo.toml --all-targets -- --deny warnings
           cargo clippy --workspace --all-targets --features std -- --deny warnings
           cargo clippy --workspace --lib --no-default-features -- --deny warnings
+          cargo clippy --workspace --all-targets --features std,cu29/reflect -- --deny warnings
 
   test-std:
     needs: changes
@@ -106,10 +107,12 @@ jobs:
           shared-key: test-std
       - name: Install cargo-nextest
         uses: taiki-e/install-action@nextest
-      - name: Run std unit tests and doctests
+      - name: Run std unit tests, reflect tests, doctests, and CLI packaging check
         run: |
           cargo test --manifest-path tools/repose-cli/Cargo.toml
+          cargo package --allow-dirty --manifest-path tools/repose-cli/Cargo.toml
           cargo nextest run --workspace --features std
+          cargo nextest run --workspace --features std,cu29/reflect
           cargo test --workspace --doc --features std
 
   test-nostd:

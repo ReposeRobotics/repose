@@ -1245,7 +1245,7 @@ fn invalid_limits_and_legacy_pins_fail_closed() {
 fn hybrid_requires_both_signatures_and_replay_preserves_policy() {
     use crate::{CuModelSignature, CuModelVerification};
     use ed25519_dalek::Signer as _;
-    use ml_dsa::{Keypair, MlDsa65, Signer as _};
+    use ml_dsa::{Keypair, MlDsa65};
 
     let bytes = std::fs::read(fixture("identity_4.onnx")).unwrap();
     let ed = ed25519_dalek::SigningKey::from_bytes(&[3; 32]);

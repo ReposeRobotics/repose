@@ -1,0 +1,132 @@
+name: Security, CRA & Post-Quantum Provenance
+
+on:
+  push:
+    branches: [master, 'v0.*']
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'components/**'
+      - 'tools/repose-cli/**'
+      - 'SECURITY.md'
+      - 'compliance/**'
+      - '.github/scripts/cra_ci_summary.py'
+      - '.github/scripts/verify_pq_pipeline.py'
+      - '.github/workflows/security-cra.yml'
+  schedule:
+    - cron: '17 4 * * 1' # Weekly, Mondays 04:17 UTC to catch new RustSec advisories.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  cra-audit-and-sbom:
+    name: Vulnerability Scan, CRA Evidence & CycloneDX SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate workspace lockfile
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: security-cra
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Run cargo-audit on workspace and repose-cli
+        id: audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p compliance/cra target/cra-ci
+
+          ws_rc=0
+          cargo audit --json > compliance/cra/cargo-audit.json || ws_rc=$?
+
+          cargo generate-lockfile --manifest-path tools/repose-cli/Cargo.toml
+          cli_rc=0
+          cargo audit --json --file tools/repose-cli/Cargo.lock > target/cra-ci/repose-cli-cargo-audit.json || cli_rc=$?
+          rm -f tools/repose-cli/Cargo.lock
+
+          echo "ws_rc=$ws_rc" >> "$GITHUB_OUTPUT"
+          echo "cli_rc=$cli_rc" >> "$GITHUB_OUTPUT"
+
+      - name: Build repose CLI and collect CRA readiness evidence
+        id: cra
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --manifest-path tools/repose-cli/Cargo.toml
+          rm -rf target/cra-evidence
+          cra_rc=0
+          ./tools/repose-cli/target/debug/repose audit cra \
+            --project . \
+            --out target/cra-evidence \
+            --json > target/cra-ci/cra-stdout.json || cra_rc=$?
+          echo "cra_rc=$cra_rc" >> "$GITHUB_OUTPUT"
+
+      - name: Validate SBOM, SHA-384 digest, and write step summary
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          val_rc=0
+          python3 .github/scripts/cra_ci_summary.py \
+            --report target/cra-evidence/report.json \
+            --sbom target/cra-evidence/sbom.cdx.json \
+            --cargo-audit workspace=compliance/cra/cargo-audit.json \
+            --cargo-audit repose-cli=target/cra-ci/repose-cli-cargo-audit.json \
+            --summary-out "$GITHUB_STEP_SUMMARY" || val_rc=$?
+          echo "val_rc=$val_rc" >> "$GITHUB_OUTPUT"
+
+      - name: Upload CRA evidence, CycloneDX 1.6 SBOM, and cargo-audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cra-evidence-sbom
+          retention-days: 90
+          path: |
+            target/cra-evidence/report.json
+            target/cra-evidence/sbom.cdx.json
+            compliance/cra/cargo-audit.json
+            target/cra-ci/repose-cli-cargo-audit.json
+
+      - name: Enforce zero vulnerabilities and valid CRA evidence
+        shell: bash
+        env:
+          WS_RC: ${{ steps.audit.outputs.ws_rc }}
+          CLI_RC: ${{ steps.audit.outputs.cli_rc }}
+          CRA_RC: ${{ steps.cra.outputs.cra_rc }}
+          VAL_RC: ${{ steps.validate.outputs.val_rc }}
+        run: |
+          set -euo pipefail
+          if [ "$WS_RC" != "0" ] || [ "$CLI_RC" != "0" ] || [ "$CRA_RC" != "0" ] || [ "$VAL_RC" != "0" ]; then
+            echo "Security/CRA gate failed (ws_audit=$WS_RC, cli_audit=$CLI_RC, cra=$CRA_RC, validate=$VAL_RC)" >&2
+            exit 1
+          fi
+
+  pq-provenance-e2e:
+    name: Post-Quantum Bundle & Signed Evidence E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate workspace lockfile
+        run: cargo generate-lockfile
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: security-pq-e2e
+      - name: Build repose and repose-crypto binaries
+        run: |
+          cargo build -p repose-crypto --features std --bin repose-crypto
+          cargo build --manifest-path tools/repose-cli/Cargo.toml
+      - name: Verify cross-binary PQ trust store, deployment bundle, rotation, and signed CRA evidence
+        run: python3 .github/scripts/verify_pq_pipeline.py

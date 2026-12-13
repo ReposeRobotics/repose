@@ -222,6 +222,56 @@ nostd-ci:
     cargo clippy --workspace --lib --no-default-features -- --deny warnings
     cargo nextest run --workspace --no-default-features
 
+# Run the security, CRA readiness evidence, CycloneDX 1.6 SBOM, and post-quantum E2E CI pipeline locally.
+# Needs `cargo-audit` installed (`cargo install cargo-audit`).
+security-ci:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    had_compliance_dir=0
+    [ -d compliance/cra ] && had_compliance_dir=1
+    cleanup() {
+        rm -rf "$tmp" tools/repose-cli/Cargo.lock
+        if [ "$had_compliance_dir" -eq 0 ]; then
+            rm -rf compliance/cra
+            rmdir compliance 2>/dev/null || true
+        else
+            rm -f compliance/cra/cargo-audit.json
+        fi
+    }
+    trap cleanup EXIT
+
+    cargo generate-lockfile
+    mkdir -p compliance/cra
+    ws_rc=0
+    cargo audit --json > compliance/cra/cargo-audit.json || ws_rc=$?
+
+    cargo generate-lockfile --manifest-path tools/repose-cli/Cargo.toml
+    cli_rc=0
+    cargo audit --json --file tools/repose-cli/Cargo.lock > "$tmp/repose-cli-cargo-audit.json" || cli_rc=$?
+
+    cargo build -q -p repose-crypto --features std --bin repose-crypto
+    cargo build -q --manifest-path tools/repose-cli/Cargo.toml
+
+    cra_rc=0
+    ./tools/repose-cli/target/debug/repose audit cra \
+        --project . \
+        --out "$tmp/cra-evidence" \
+        --json > "$tmp/cra-stdout.json" || cra_rc=$?
+
+    python3 .github/scripts/cra_ci_summary.py \
+        --report "$tmp/cra-evidence/report.json" \
+        --sbom "$tmp/cra-evidence/sbom.cdx.json" \
+        --cargo-audit workspace=compliance/cra/cargo-audit.json \
+        --cargo-audit repose-cli="$tmp/repose-cli-cargo-audit.json"
+
+    if [ "$ws_rc" -ne 0 ] || [ "$cli_rc" -ne 0 ] || [ "$cra_rc" -ne 0 ]; then
+        echo "security-ci: failed (ws_audit=$ws_rc, cli_audit=$cli_rc, cra=$cra_rc)" >&2
+        exit 1
+    fi
+
+    python3 .github/scripts/verify_pq_pipeline.py
+
 # Create a worktree for a new branch off origin/master at <main checkout>/../repose-wt/<last path segment>.
 # Works from any worktree. The branch has no upstream until its first `git push -u origin <branch>`.
 wt branch:

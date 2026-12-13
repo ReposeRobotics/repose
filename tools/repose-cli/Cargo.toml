@@ -8,7 +8,7 @@ repository = "https://github.com/ReposeRobotics/repose"
 homepage = "https://getrepose.dev/get-started"
 
 [dependencies]
-ed25519-dalek = { version = "2.2", features = ["zeroize"] }
+ed25519-dalek = { version = "3.0", features = ["zeroize"] }
 getrandom = "0.4"
 hex = { version = "0.4", features = ["serde"] }
 liquid = "0.26.11"

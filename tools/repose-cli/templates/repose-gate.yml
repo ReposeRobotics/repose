@@ -1,0 +1,26 @@
+name: Repose gate
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gate:
+    # For policy or planner mode use a trusted runner with the project gate installed.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    environment: repose-ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo install repose-cli --version 0.3.0 --locked
+      - run: repose ci test
+        env:
+          REPOSE_CI_KEY: ${{ secrets.REPOSE_CI_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repose-ci
+          path: artifacts/repose-ci/
+          if-no-files-found: warn

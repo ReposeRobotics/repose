@@ -21,6 +21,11 @@ cd my_robot
 cargo run
 ```
 
+For a licensed CI check with repose-cli 0.3.0, run `repose ci init` in the
+project, then `repose ci login` and `repose ci test`. The default check verifies
+the signed deployment bundle. Policy and planner checks require a separate
+project gate and `REPOSE_CI_GATE` pointing to its absolute path.
+
 The template comes from `ReposeRobotics/repose-bridges`; the default `so_arm` profile's Cargo runner (`sim/run.py`) installs MuJoCo into `.venv` and starts and stops the simulator. Edit `src/program.rs` first. `--robot ur5e` / `--robot igus_rebel` target hardware.
 
 Repose is a manipulation stack for robot arms built on

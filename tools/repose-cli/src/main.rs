@@ -2,8 +2,10 @@
 //! bundles, root-signed trust stores, detached file signatures, and audit verification.
 
 mod bundle;
+mod ci;
 mod cra;
 mod crypto;
+mod license;
 mod template;
 
 use std::env;
@@ -19,6 +21,7 @@ const USAGE: &str = "\
 Usage: repose <command> [options]
 
 Commands:
+  ci      Configure and run licensed CI checks on your own runner
   audit   Collect EU Cyber Resilience Act readiness evidence (offline)
   new     Create a robot app from the repose-bridges template (with a signed PQ bundle by default)
   bundle  Initialize, sign, or verify a post-quantum deployment/ bundle
@@ -69,6 +72,11 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some("new") => parse_new(&args[1..]).and_then(|args| create(&args)),
+        Some("ci") => return ci::run(&args[1..]),
+        Some("--version" | "-V") => {
+            println!("repose {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
         Some("audit") => return cra::run(&args[1..]),
         Some("bundle") => bundle::run_bundle(&args[1..]),
         Some("trust") => bundle::run_trust(&args[1..]),

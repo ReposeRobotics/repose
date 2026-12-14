@@ -16,6 +16,36 @@ repose bundle verify
 cargo run -- --viewer
 ```
 
+## Customer-run CI
+
+With a Repose CI license, run these commands inside your project.
+
+```sh
+repose ci init
+repose ci login
+repose ci test
+```
+
+The hidden login prompt also accepts a key on stdin. The CLI saves it in
+`~/.config/repose/ci.key` (0600 on Unix). Login checks the format only.
+CI jobs require the `REPOSE_CI_KEY` secret. Configure it for the `repose-ci`
+GitHub environment and require approval before allowing untrusted changes
+to access it. The generated `.github/workflows/repose-gate.yml` runs on a
+GitHub runner and saves the results as an artifact in your repository.
+It skips fork PRs and leaves the separate CRA workflow alone.
+
+Each admitted test consumes one run, including failed checks. Licensing sends
+the bearer key, feature and a random challenge to `license.getrepose.dev`.
+The server sees connection metadata and verifies access. It never needs a
+commit, repo, policy or report. A network failure stops the check.
+
+The default mode verifies the signed `deployment/` against `trust/` and writes
+`artifacts/repose-ci/verdict.json`. It does not execute robot code. For a
+policy or planner simulation, set `mode = "policy"` or `mode = "planner"` in
+`.repose/ci.toml`, set `REPOSE_CI_GATE` to an absolute path to your trusted
+license-aware gate binary and install it on the runner. Optional `args` are
+passed through to the gate. Only run trusted code with credentials.
+
 ## Signed Deployment Bundles (Default in `repose new`)
 
 By default, `repose new <name>` initializes a root-signed post-quantum trust

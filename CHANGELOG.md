@@ -31,6 +31,9 @@ may be breaking.
 
 ### Added
 
+- Standalone `repose-cli` 0.3.0 adds `repose ci init`, `login` and `test`
+  for licensed, customer-run gates and signed bundle verification.
+
 - `docs/cra-integration.md` explains CRA roles, project setup, release
   evidence and how to review Repose as a third-party component.
 - `repose audit init` writes `SECURITY.md`, CRA evidence templates under

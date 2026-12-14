@@ -42,6 +42,9 @@ may be breaking.
   default (`--no-compliance` skips it). `repose audit` now reports documents
   that still contain `TODO(repose-cra)` as `missing`, so `--strict` blocks
   until every template field is answered.
+- `compliance/cra/vex.cdx.json` publishes CycloneDX VEX statements for the
+  unmaintained `paste`, `bare-metal` and `anymap2` advisories. Releases
+  attach it and security CI shows each cargo-audit warning's VEX state.
 - Repose CRA evidence pack: `compliance/cra/` now has applicability,
   secure defaults, security tests and a technical documentation index next to
   the risk assessment. Security CI and releases fail when any of these

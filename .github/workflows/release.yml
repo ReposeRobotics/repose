@@ -101,8 +101,20 @@ jobs:
             --require reporting \
             --require testing \
             --require technical-file \
+            --vex compliance/cra/vex.cdx.json \
             --summary-out "$GITHUB_STEP_SUMMARY"
 
+          python3 - "$GITHUB_REF_NAME" <<'PY'
+          import json, sys
+          tag = sys.argv[1]
+          with open("compliance/cra/vex.cdx.json") as f:
+              vex = json.load(f)
+          product = vex["metadata"]["component"]
+          product["version"] = tag.removeprefix("v")
+          product["purl"] = f"pkg:github/ReposeRobotics/repose@{tag}"
+          with open("release-evidence/vex.cdx.json", "w") as f:
+              json.dump(vex, f, indent=2)
+          PY
           tar -czf release-evidence/cra-documents.tar.gz SECURITY.md compliance/cra/*.md
           (
             cd release-evidence
@@ -118,6 +130,7 @@ jobs:
             release-evidence/sbom.cdx.json
             release-evidence/report.json
             release-evidence/cra-documents.tar.gz
+            release-evidence/vex.cdx.json
             release-evidence/SHA384SUMS.txt
 
       - name: Create GitHub Release with SBOM and CRA evidence

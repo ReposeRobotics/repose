@@ -28,6 +28,7 @@ Each tagged release attaches these files:
 | `sbom.cdx.json` | CycloneDX 1.6 SBOM |
 | `workspace.lock`, `repose-cli.lock` | Locked dependency graphs used for the build |
 | `cargo-audit.json`, `cli-audit.json` | RustSec results at release time |
+| `vex.cdx.json` | CycloneDX VEX analysis of advisories that do not affect Repose |
 | `cra-documents.tar.gz` | `SECURITY.md` and `compliance/cra/*.md` as released. `report.json` pins each file's SHA-384 |
 | `SHA384SUMS.txt` | Checksums of the above |
 

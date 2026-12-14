@@ -92,6 +92,7 @@ jobs:
             --require reporting \
             --require testing \
             --require technical-file \
+            --vex compliance/cra/vex.cdx.json \
             --cargo-audit repose-cli=target/cra-ci/repose-cli-cargo-audit.json \
             --summary-out "$GITHUB_STEP_SUMMARY" || val_rc=$?
           echo "val_rc=$val_rc" >> "$GITHUB_OUTPUT"

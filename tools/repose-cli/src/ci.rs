@@ -179,7 +179,7 @@ fn test() -> io::Result<u8> {
     }
     cmd.arg("gate");
     if let Some(ref policy) = cfg.policy {
-        cmd.arg("--policy").arg(policy);
+        cmd.arg("--candidate").arg(policy);
     }
     if let Some(episodes) = cfg.episodes {
         cmd.arg("--episodes").arg(episodes.to_string());

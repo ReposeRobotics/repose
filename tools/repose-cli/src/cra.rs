@@ -163,7 +163,7 @@ pub fn scaffold(project: &Path, ci: bool) -> io::Result<Vec<(&'static str, bool)
 }
 
 // Refuse linked directories so templates never land outside the project.
-fn write_new(project: &Path, relative: &str, bytes: &[u8]) -> io::Result<bool> {
+pub(crate) fn write_new(project: &Path, relative: &str, bytes: &[u8]) -> io::Result<bool> {
     let path = project.join(relative);
     if let Some(parent) = Path::new(relative).parent() {
         let mut dir = project.to_path_buf();

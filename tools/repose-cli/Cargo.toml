@@ -8,6 +8,7 @@ repository = "https://github.com/ReposeRobotics/repose"
 homepage = "https://getrepose.dev/get-started"
 
 [dependencies]
+ron = "0.12"
 dialoguer = { version = "0.12", default-features = false }
 console = "0.16"
 strsim = "0.11"

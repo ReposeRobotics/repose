@@ -18,8 +18,15 @@ For a first simulated app (Linux or macOS, Rust 1.98+, Python 3 with venv and pi
 cargo install repose-cli
 repose new my_robot   # run outside the Repose workspace
 cd my_robot
-cargo run
+repose run --headless
 ```
+
+Use `repose new demo --example drawing` for a simulated square, or choose
+`hello`, `blank`, `joint`, `cartesian`, `pick-place` or `planning`.
+In the generated project, `repose run` opens MuJoCo. Use `--headless` in CI
+and optionally `--release`. Only run trusted projects. Hardware requires
+a signed bundle, `--hardware` and interactive confirmation.
+
 
 In an interactive terminal, bare `repose` shows commands or a project overview.
 `repose new` opens guided setup. Keep the explicit project name in scripts.

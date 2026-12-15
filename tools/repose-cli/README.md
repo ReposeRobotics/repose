@@ -13,8 +13,47 @@ cargo install repose-cli
 repose new my_robot
 cd my_robot
 repose bundle verify
-cargo run -- --viewer
+repose run
 ```
+
+## Start a program
+
+Run `repose new` and choose SO-ARM100, then select a starter. For example,
+to draw a square in simulation from the command line, run
+
+```sh
+repose new sketch --example drawing
+cd sketch
+repose run
+```
+
+| Example | Program |
+| --- | --- |
+| `hello` | Template default, move all joints out and back |
+| `blank` | Empty step list |
+| `joint` | Sweep the base left and right |
+| `cartesian` | Raise and lower the tool |
+| `pick-place` | Simulate a transfer with pauses in place of gripper commands |
+| `planning` | Plan to a target and back with the configured planner |
+| `drawing` | Trace a 1 cm square in the X-Z plane |
+
+Edit `src/program.rs` and run again. On Linux and macOS, the generated
+runner installs MuJoCo on first use and opens its viewer. Use
+`repose run --headless` without a display. Add `--release` for an optimized
+build. Cargo resolves dependencies on first use. Later runs use `--locked`
+when Cargo.lock exists. Review dependency changes before updating the lockfile.
+
+Only run trusted projects. Cargo executes project code, including build scripts.
+The CLI checks deployment artifacts and configuration against the project-local
+root when a bundle exists. This does not authenticate Rust sources or establish
+that motion is safe. Confirm the root independently. A simulator project created
+without signing can run with a warning.
+
+Motion examples target the default simulated arm only. The hardware wizard
+starts with a blank step list. Even a blank program can enable drives.
+Hardware requires a signed matching configuration, `repose run --hardware`
+and an interactive confirmation. Review the endpoint, program, workspace
+and machine safeguards before starting. Direct Cargo commands bypass CLI checks.
 
 ## Guided setup and diagnostics
 

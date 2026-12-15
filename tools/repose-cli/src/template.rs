@@ -242,6 +242,7 @@ mod tests {
                 name: "my_robot".into(),
                 robot: robot.into(),
                 branch: "master".into(),
+                starter: None,
                 git: true,
                 init_bundle: true,
                 init_compliance: true,

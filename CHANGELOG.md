@@ -31,6 +31,10 @@ may be breaking.
 
 ### Added
 
+- Choose a starter program in `repose new` or pass `--example`. Launch
+  generated simulations with `repose run`, optionally with `--headless` or
+  `--release`. Hardware requires `--hardware` and interactive confirmation.
+
 - The Repose CLI opens with a terminal wordmark and project overview.
   Run `repose new` for guided setup, `repose status` for deployment checks
   and `repose doctor` for environment diagnostics. Both checks accept `--json`.

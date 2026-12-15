@@ -7,6 +7,8 @@ mod cra;
 mod crypto;
 mod health;
 mod license;
+mod run;
+mod starter;
 mod template;
 mod ui;
 
@@ -21,7 +23,7 @@ const TEMPLATE_PATH: &str = "templates/robot-app";
 const ROBOTS: [&str; 3] = ["so_arm", "ur5e", "igus_rebel"];
 const NEW_USAGE: &str = "\
 Usage: repose new
-       repose new <project_name> [--robot <robot>] [--branch <branch>] [--no-bundle] [--no-compliance]
+       repose new <project_name> [--robot <robot>] [--example <name>] [--branch <branch>] [--no-bundle] [--no-compliance]
 
 Creates a robot app in a new directory from the repose-bridges template and
 initializes a post-quantum (Ed25519 + ML-DSA-65) trust store and signed
@@ -31,6 +33,8 @@ Run without arguments in a terminal for guided setup.
 
 Options:
   --robot <robot>    so_arm (default, simulated SO-ARM100), ur5e, igus_rebel
+  --example <name>  hello, blank, joint, cartesian, pick-place, planning, drawing
+                    Motion examples are simulation-only. Hardware accepts blank.
   --branch <branch>  template branch to use (default: master)
   --no-bundle        skip initializing trust/ and signed deployment/ bundle
   --no-compliance    skip SECURITY.md, compliance/cra/ templates and the CI workflow
@@ -42,6 +46,7 @@ struct NewArgs {
     name: String,
     robot: String,
     branch: String,
+    starter: Option<&'static starter::Starter>,
     git: bool,
     init_bundle: bool,
     init_compliance: bool,
@@ -65,6 +70,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some("new") => parse_new(&args[1..]).and_then(|args| create(&args)),
+        Some("run") => run::launch(&args[1..]),
         Some("ci") => return ci::run(&args[1..]),
         Some("--version" | "-V") => {
             println!("repose {}", env!("CARGO_PKG_VERSION"));
@@ -89,6 +95,7 @@ fn main() -> ExitCode {
 
 fn parse_new(args: &[String]) -> io::Result<NewArgs> {
     let mut name = None;
+    let mut example = None;
     let mut robot = String::from("so_arm");
     let mut branch = String::from("master");
     let mut init_bundle = true;
@@ -96,11 +103,13 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
-            "--robot" | "--branch" => {
+            "--robot" | "--branch" | "--example" => {
                 let value = iter
                     .next()
                     .ok_or_else(|| io::Error::other(format!("{arg} needs a value")))?;
-                if arg == "--robot" {
+                if arg == "--example" {
+                    example = Some(value);
+                } else if arg == "--robot" {
                     robot.clone_from(value);
                 } else {
                     branch.clone_from(value);
@@ -137,6 +146,7 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
     }
     Ok(NewArgs {
         name,
+        starter: example.map(|id| starter::select(id, &robot)).transpose()?,
         robot,
         branch,
         git: true,
@@ -158,6 +168,23 @@ fn create(args: &NewArgs) -> io::Result<()> {
     }
     ui::progress("Preparing robot project");
     template::generate(args)?;
+    if let Some(source) = args.starter.and_then(|s| s.source) {
+        let path = Path::new(&args.name).join("src/program.rs");
+        for part in [
+            path.parent()
+                .ok_or_else(|| io::Error::other("Missing src"))?,
+            &path,
+        ] {
+            if part.symlink_metadata()?.is_symlink() {
+                return Err(io::Error::other(
+                    "Refusing to replace linked program source",
+                ));
+            }
+        }
+        let mut file = tempfile::NamedTempFile::new_in(&args.name)?;
+        std::io::Write::write_all(&mut file, source.as_bytes())?;
+        file.persist(path)?;
+    }
     let bundle_summary = if args.init_bundle {
         ui::progress("Signing deployment");
         Some(bundle::init_project_bundle(
@@ -177,6 +204,9 @@ fn create(args: &NewArgs) -> io::Result<()> {
         args.name,
         args.robot
     );
+    if let Some(example) = args.starter {
+        println!("  Program  ·  {}  ·  src/program.rs", example.id);
+    }
     if let Some(summary) = bundle_summary {
         println!(
             "  Deployment v{}  ·  {} artifacts  ·  Ed25519 + ML-DSA-65",
@@ -190,7 +220,7 @@ fn create(args: &NewArgs) -> io::Result<()> {
     println!("\n    cd {}\n    repose doctor", args.name);
     if args.robot == "so_arm" {
         println!(
-            "    cargo run\n\n  First run installs MuJoCo in .venv. Edit src/program.rs to change motion."
+            "    repose run\n\n  First run installs MuJoCo in .venv. Edit src/program.rs to change motion."
         );
     } else {
         println!("\n  Hardware · cargo run can move the robot. Check copperconfig.ron first.");

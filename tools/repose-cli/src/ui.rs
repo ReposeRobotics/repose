@@ -52,6 +52,11 @@ use std::path::Path;
 
 const COMMANDS: &[(&str, &str, &str)] = &[
     ("Project", "new", "Create a robot app with guided setup"),
+    (
+        "Project",
+        "run",
+        "Run a simulation or confirm a hardware launch",
+    ),
     ("Project", "status", "Inspect configuration and deployment"),
     ("Project", "doctor", "Diagnose toolchain and project issues"),
     ("Project", "ci", "Configure and run licensed CI checks"),
@@ -165,7 +170,11 @@ pub fn home() -> io::Result<()> {
     }
     if Path::new("Cargo.toml").is_file() {
         crate::health::run("status", &[])?;
-        println!("\n  repose doctor  ·  repose audit  ·  repose --help");
+        if Path::new("sim/run.py").is_file() {
+            println!("\n  repose run  ·  repose doctor  ·  repose --help");
+        } else {
+            println!("\n  repose doctor  ·  repose audit  ·  repose --help");
+        }
     } else {
         help();
     }
@@ -198,6 +207,21 @@ pub fn wizard() -> io::Result<()> {
     else {
         return Ok(());
     };
+    let starter = if index == 0 {
+        let Some(choice) = Select::with_theme(&WizardTheme)
+            .with_prompt("Starter program")
+            .items(crate::starter::STARTERS.iter().map(|s| s.label))
+            .default(0)
+            .interact_opt()
+            .map_err(io::Error::other)?
+        else {
+            return Ok(());
+        };
+        &crate::starter::STARTERS[choice]
+    } else {
+        println!("  Hardware projects start with a blank program.");
+        crate::starter::select("blank", crate::ROBOTS[index])?
+    };
     let Some(options) = MultiSelect::with_theme(&WizardTheme)
         .with_prompt("Setup  ·  Space toggles, Enter continues")
         .items([
@@ -213,6 +237,7 @@ pub fn wizard() -> io::Result<()> {
     };
     let mut args = crate::parse_new(&[name])?;
     args.robot = crate::ROBOTS[index].into();
+    args.starter = Some(starter);
     args.init_bundle = options.contains(&0);
     args.init_compliance = options.contains(&1);
     args.git = options.contains(&2);

@@ -1,6 +1,6 @@
 [package]
 name = "repose-cli"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 description = "Create Repose robot apps, manage post-quantum signed deployment bundles and M-of-N trust stores, and collect EU CRA readiness evidence"
 license = "Apache-2.0"

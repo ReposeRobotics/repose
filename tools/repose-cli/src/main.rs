@@ -5,8 +5,10 @@ mod bundle;
 mod ci;
 mod cra;
 mod crypto;
+mod health;
 mod license;
 mod template;
+mod ui;
 
 use std::env;
 use std::io;
@@ -17,27 +19,15 @@ use std::process::ExitCode;
 const TEMPLATE_REPO: &str = "https://github.com/ReposeRobotics/repose-bridges.git";
 const TEMPLATE_PATH: &str = "templates/robot-app";
 const ROBOTS: [&str; 3] = ["so_arm", "ur5e", "igus_rebel"];
-const USAGE: &str = "\
-Usage: repose <command> [options]
-
-Commands:
-  ci      Configure and run licensed CI checks on your own runner
-  audit   Collect EU Cyber Resilience Act readiness evidence (offline)
-  new     Create a robot app from the repose-bridges template (with a signed PQ bundle by default)
-  bundle  Initialize, sign, or verify a post-quantum deployment/ bundle
-  trust   Initialize, rotate, revoke, or verify a root-signed trust store
-  keygen  Generate an offline hybrid Ed25519 + ML-DSA-65 keypair
-  sign    Create detached Ed25519 + ML-DSA-65 signatures for a file
-  verify  Verify a deployment bundle, trust store, detached file signature, or audit archive
-
-Run `repose <command> --help` for command options.";
-
 const NEW_USAGE: &str = "\
-Usage: repose new <project_name> [--robot <robot>] [--branch <branch>] [--no-bundle] [--no-compliance]
+Usage: repose new
+       repose new <project_name> [--robot <robot>] [--branch <branch>] [--no-bundle] [--no-compliance]
 
 Creates a robot app in a new directory from the repose-bridges template and
 initializes a post-quantum (Ed25519 + ML-DSA-65) trust store and signed
 deployment/ bundle by default.
+
+Run without arguments in a terminal for guided setup.
 
 Options:
   --robot <robot>    so_arm (default, simulated SO-ARM100), ur5e, igus_rebel
@@ -52,6 +42,7 @@ struct NewArgs {
     name: String,
     robot: String,
     branch: String,
+    git: bool,
     init_bundle: bool,
     init_compliance: bool,
 }
@@ -59,14 +50,16 @@ struct NewArgs {
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
-        Some("-h" | "--help") | None => {
-            println!("{USAGE}");
-            return if args.is_empty() {
-                ExitCode::FAILURE
-            } else {
-                ExitCode::SUCCESS
-            };
+        None => ui::home(),
+        Some("-h" | "--help" | "help") => {
+            ui::help();
+            Ok(())
         }
+        Some("status" | "doctor") => match health::run(&args[0], &args[1..]) {
+            Ok(true) => return ExitCode::from(2),
+            other => other.map(|_| ()),
+        },
+        Some("new") if args.len() == 1 && ui::interactive() => ui::wizard(),
         Some("new") if args[1..].iter().any(|a| a == "-h" || a == "--help") => {
             println!("{NEW_USAGE}");
             return ExitCode::SUCCESS;
@@ -83,14 +76,12 @@ fn main() -> ExitCode {
         Some("keygen") => bundle::run_keygen(&args[1..]),
         Some("sign") => bundle::run_sign(&args[1..]),
         Some("verify") => bundle::run_verify(&args[1..]),
-        Some(other) => Err(io::Error::other(format!(
-            "unknown command `{other}`\n\n{USAGE}"
-        ))),
+        Some(other) => Err(ui::unknown(other)),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("repose: {error}");
+            ui::error("repose", &error);
             ExitCode::FAILURE
         }
     }
@@ -148,6 +139,7 @@ fn parse_new(args: &[String]) -> io::Result<NewArgs> {
         name,
         robot,
         branch,
+        git: true,
         init_bundle,
         init_compliance,
     })
@@ -164,8 +156,10 @@ fn create(args: &NewArgs) -> io::Result<()> {
             "the simulator needs Python 3 with venv and pip (e.g. `apt install python3-venv`)",
         ));
     }
+    ui::progress("Preparing robot project");
     template::generate(args)?;
     let bundle_summary = if args.init_bundle {
+        ui::progress("Signing deployment");
         Some(bundle::init_project_bundle(
             Path::new(&args.name),
             &args.robot,
@@ -174,48 +168,32 @@ fn create(args: &NewArgs) -> io::Result<()> {
         None
     };
     if args.init_compliance {
+        ui::progress("Writing CRA templates");
         cra::scaffold(Path::new(&args.name), true)?;
     }
-    println!();
-    if args.robot == "so_arm" {
-        println!(
-            "Created {0}. Run:\n\n    cd {0}\n    cargo run\n",
-            args.name
-        );
-        println!("The first run builds the app and installs MuJoCo into .venv.");
-        println!("Then edit src/program.rs to change the motion.");
-    } else {
-        println!(
-            "Created {0}. `cd {0} && cargo run` moves the configured robot.",
-            args.name
-        );
-        println!("Check the address in copperconfig.ron first.");
-    }
+    println!(
+        "\n  {}  {}  ·  {}",
+        ui::paint("Created", ui::GREEN),
+        args.name,
+        args.robot
+    );
     if let Some(summary) = bundle_summary {
-        println!();
         println!(
-            "Signed post-quantum deployment bundle initialized in {}/deployment/ (v{}, {} artifact(s), Ed25519 + ML-DSA-65).",
-            args.name, summary.bundle_version, summary.artifact_count
+            "  Deployment v{}  ·  {} artifacts  ·  Ed25519 + ML-DSA-65",
+            summary.bundle_version, summary.artifact_count
         );
-        println!("Verify:  cd {} && repose bundle verify", args.name);
-        println!(
-            "Re-sign: cd {} && repose bundle sign --from-project . --bump",
-            args.name
-        );
-        println!(
-            "Keys:    .repose/keys/ is gitignored; move root.key.json offline before production."
-        );
+        println!("  Keep .repose/keys/ private. Move root.key.json offline before production.");
     }
     if args.init_compliance {
-        println!();
+        println!("  CRA templates  ·  SECURITY.md and compliance/cra/");
+    }
+    println!("\n    cd {}\n    repose doctor", args.name);
+    if args.robot == "so_arm" {
         println!(
-            "CRA evidence templates written to {0}/SECURITY.md and {0}/compliance/cra/.",
-            args.name
+            "    cargo run\n\n  First run installs MuJoCo in .venv. Edit src/program.rs to change motion."
         );
-        println!(
-            "Check:   cd {} && repose audit   (see compliance/cra/README.md)",
-            args.name
-        );
+    } else {
+        println!("\n  Hardware · cargo run can move the robot. Check copperconfig.ron first.");
     }
     Ok(())
 }

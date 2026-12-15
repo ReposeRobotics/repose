@@ -33,7 +33,7 @@ pub fn run(args: &[String]) -> ExitCode {
         return match init(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("repose audit init: {e}");
+                crate::ui::error("repose audit init", &e);
                 ExitCode::FAILURE
             }
         };
@@ -42,7 +42,7 @@ pub fn run(args: &[String]) -> ExitCode {
         Ok(true) => ExitCode::from(2),
         Ok(false) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("repose audit: {e}");
+            crate::ui::error("repose audit", &e);
             ExitCode::FAILURE
         }
     }
@@ -390,7 +390,7 @@ fn collect(args: &[String]) -> io::Result<bool> {
     Ok(report.blocked(strict))
 }
 
-fn config_drift(project: &Path, manifest: &crypto::DeploymentManifest) -> Finding {
+pub(super) fn config_drift(project: &Path, manifest: &crypto::DeploymentManifest) -> Finding {
     let mut result = Finding {
         id: "config-match",
         reference: "Annex I Part I (2)(f)",
@@ -435,7 +435,7 @@ fn load_root_keys(anchors: &[&Path]) -> io::Result<Vec<crypto::HybridVerifyingKe
         .collect()
 }
 
-fn verify(
+pub(super) fn verify(
     project: &Path,
     anchors: &[&Path],
     now: u64,

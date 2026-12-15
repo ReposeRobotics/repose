@@ -31,6 +31,10 @@ may be breaking.
 
 ### Added
 
+- The Repose CLI opens with a terminal wordmark and project overview.
+  Run `repose new` for guided setup, `repose status` for deployment checks
+  and `repose doctor` for environment diagnostics. Both checks accept `--json`.
+
 - Standalone `repose-cli` 0.3.0 adds `repose ci init`, `login` and `test`
   for licensed, customer-run gates and signed bundle verification.
 

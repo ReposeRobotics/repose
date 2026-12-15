@@ -21,6 +21,11 @@ cd my_robot
 cargo run
 ```
 
+In an interactive terminal, bare `repose` shows commands or a project overview.
+`repose new` opens guided setup. Keep the explicit project name in scripts.
+Use `repose doctor` for tool checks and `repose status` for local deployment
+and configuration checks. Both accept `--json` and exit 2 on failed checks.
+
 For a licensed CI check with repose-cli 0.3.0, run `repose ci init` in the
 project, then `repose ci login` and `repose ci test`. The default check verifies
 the signed deployment bundle. Policy and planner checks require a separate

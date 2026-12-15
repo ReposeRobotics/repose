@@ -1,6 +1,6 @@
 [package]
 name = "repose-cli"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 description = "Create Repose robot apps, manage post-quantum signed deployment bundles and M-of-N trust stores, and collect EU CRA readiness evidence"
 license = "Apache-2.0"
@@ -8,6 +8,9 @@ repository = "https://github.com/ReposeRobotics/repose"
 homepage = "https://getrepose.dev/get-started"
 
 [dependencies]
+dialoguer = { version = "0.12", default-features = false }
+console = "0.16"
+strsim = "0.11"
 ureq = "2.12"
 rpassword = "7"
 ed25519-dalek = { version = "3.0", features = ["zeroize"] }

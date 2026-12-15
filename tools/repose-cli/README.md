@@ -16,6 +16,28 @@ repose bundle verify
 cargo run -- --viewer
 ```
 
+## Guided setup and diagnostics
+
+Run `repose` for the terminal wordmark and command list. In a Cargo project
+root it shows a read-only overview instead. Run `repose new` in an interactive
+terminal to choose a robot and toggle signing, CRA templates and Git. Use
+the arrow keys, Space and Enter. Confirming creates files. Starting the app
+is a separate step. UR5e and igus ReBeL apps can move physical hardware.
+
+For scripts use `repose new my_robot` for the default simulator. The wizard
+requires interactive input and output and is skipped when `CI` is set.
+Hardware templates still request a controller address.
+
+- `repose status` checks the current project, deployment against its local
+  trust root, configuration drift and CRA evidence. Verify root fingerprints
+  independently. Evidence counts measure file coverage only.
+- `repose doctor` also checks Rust, Cargo, Git and optional simulator Python
+  modules. The Rust minimum targets generated apps. This runs local tools
+  without building or starting the app.
+- Both accept `--json`. Exit codes are 0 for no failed checks, 1 for command
+  errors and 2 for failed checks. Warnings alone return 0. Set `NO_COLOR=1`
+  for plain text.
+
 ## Customer-run CI
 
 With a Repose CI license, run these commands inside your project.

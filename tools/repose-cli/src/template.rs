@@ -51,7 +51,14 @@ pub(super) fn generate(args: &NewArgs) -> io::Result<()> {
     prepare(&source, &stage, args, &address)?;
     // Let Cargo handle workspace membership, Git initialization and concurrent name conflicts.
     let status = Command::new("cargo")
-        .args(["new", "--bin", "--vcs", "git", &args.name])
+        .args([
+            "new",
+            "--quiet",
+            "--bin",
+            "--vcs",
+            if args.git { "git" } else { "none" },
+            &args.name,
+        ])
         .status()?;
     if !status.success() {
         return Err(io::Error::other("cargo new failed"));
@@ -179,6 +186,9 @@ fn custom_template(args: &NewArgs, scratch: &Path, source: Option<&Path>) -> io:
         cmd = Command::new(scratch.join("bin/cargo-generate"));
     }
     cmd.arg("generate");
+    if !args.git {
+        cmd.args(["--vcs", "none"]);
+    }
     if let Some(path) = source {
         cmd.arg("--path").arg(path);
     } else {
@@ -232,6 +242,8 @@ mod tests {
                 name: "my_robot".into(),
                 robot: robot.into(),
                 branch: "master".into(),
+                starter: None,
+                git: true,
                 init_bundle: true,
                 init_compliance: true,
             };

@@ -13,8 +13,69 @@ cargo install repose-cli
 repose new my_robot
 cd my_robot
 repose bundle verify
-cargo run -- --viewer
+repose run
 ```
+
+## Start a program
+
+Run `repose new` and choose SO-ARM100, then select a starter. For example,
+to draw a square in simulation from the command line, run
+
+```sh
+repose new sketch --example drawing
+cd sketch
+repose run
+```
+
+| Example | Program |
+| --- | --- |
+| `hello` | Template default, move all joints out and back |
+| `blank` | Empty step list |
+| `joint` | Sweep the base left and right |
+| `cartesian` | Raise and lower the tool |
+| `pick-place` | Simulate a transfer with pauses in place of gripper commands |
+| `planning` | Plan to a target and back with the configured planner |
+| `drawing` | Trace a 1 cm square in the X-Z plane |
+
+Edit `src/program.rs` and run again. On Linux and macOS, the generated
+runner installs MuJoCo on first use and opens its viewer. Use
+`repose run --headless` without a display. Add `--release` for an optimized
+build. Cargo resolves dependencies on first use. Later runs use `--locked`
+when Cargo.lock exists. Review dependency changes before updating the lockfile.
+
+Only run trusted projects. Cargo executes project code, including build scripts.
+The CLI checks deployment artifacts and configuration against the project-local
+root when a bundle exists. This does not authenticate Rust sources or establish
+that motion is safe. Confirm the root independently. A simulator project created
+without signing can run with a warning.
+
+Motion examples target the default simulated arm only. The hardware wizard
+starts with a blank step list. Even a blank program can enable drives.
+Hardware requires a signed matching configuration, `repose run --hardware`
+and an interactive confirmation. Review the endpoint, program, workspace
+and machine safeguards before starting. Direct Cargo commands bypass CLI checks.
+
+## Guided setup and diagnostics
+
+Run `repose` for the terminal wordmark and command list. In a Cargo project
+root it shows a read-only overview instead. Run `repose new` in an interactive
+terminal to choose a robot and toggle signing, CRA templates and Git. Use
+the arrow keys, Space and Enter. Confirming creates files. Starting the app
+is a separate step. UR5e and igus ReBeL apps can move physical hardware.
+
+For scripts use `repose new my_robot` for the default simulator. The wizard
+requires interactive input and output and is skipped when `CI` is set.
+Hardware templates still request a controller address.
+
+- `repose status` checks the current project, deployment against its local
+  trust root, configuration drift and CRA evidence. Verify root fingerprints
+  independently. Evidence counts measure file coverage only.
+- `repose doctor` also checks Rust, Cargo, Git and optional simulator Python
+  modules. The Rust minimum targets generated apps. This runs local tools
+  without building or starting the app.
+- Both accept `--json`. Exit codes are 0 for no failed checks, 1 for command
+  errors and 2 for failed checks. Warnings alone return 0. Set `NO_COLOR=1`
+  for plain text.
 
 ## Customer-run CI
 

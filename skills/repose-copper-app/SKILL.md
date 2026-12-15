@@ -23,6 +23,13 @@ cargo install repose-cli
 repose new my_robot   # simulated SO-ARM100 by default; --robot ur5e|igus_rebel for hardware
 ```
 
+Use `repose new demo --example drawing` for a simulated square, or choose
+`hello`, `blank`, `joint`, `cartesian`, `pick-place` or `planning`.
+In the generated project, `repose run` opens MuJoCo. Use `--headless` in CI
+and optionally `--release`. Only run trusted projects. Hardware requires
+a signed bundle, `--hardware` and interactive confirmation.
+
+
 The default profile simulates a 5-DOF SO-ARM100 in MuJoCo (`cd my_robot && cargo run`).
 Passing `--robot ur5e` or `--robot igus_rebel` targets real hardware or URSim — **`cargo run` moves the selected robot.**
 

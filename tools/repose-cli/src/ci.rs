@@ -217,7 +217,7 @@ pub fn run(args: &[String]) -> ExitCode {
     match result {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
-            eprintln!("Repose CI: {e}");
+            crate::ui::error("Repose CI", &e);
             ExitCode::FAILURE
         }
     }
